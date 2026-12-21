@@ -15,7 +15,7 @@ export default async function MessagesPage() {
     <>
       <PageTitle>{t.messages.title}</PageTitle>
       <p className="-mt-3 max-w-2xl text-mute">{t.messages.hint}</p>
-      <p className="rounded-2xl bg-sun px-4 py-3 text-sm font-semibold">{t.messages.devNote}</p>
+      <p className="rounded-2xl bg-brand-soft px-4 py-3 text-sm font-medium text-brand-deep">{t.messages.devNote}</p>
       <section className="card">
         {rows.length === 0 ? <p className="text-mute">{t.messages.empty}</p> : (
           <Table head={[t.messages.when, t.messages.to, t.messages.message, t.messages.status]}>

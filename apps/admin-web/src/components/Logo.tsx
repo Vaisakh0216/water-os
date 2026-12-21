@@ -1,8 +1,10 @@
-export function Logo({ size = 32 }: { size?: number }) {
+import { Logo as Drop } from "@water-os/ui";
+
+/** Water OS mark: a white drop on a blue tile. */
+export function Logo({ size = 36 }: { size?: number }) {
   return (
-    <svg width={size} height={size} viewBox="0 0 32 32" aria-hidden="true">
-      <circle cx="16" cy="16" r="16" fill="#111" />
-      <path d="M16 7c0 0-6 7-6 11a6 6 0 0 0 12 0c0-4-6-11-6-11z" fill="#fff" />
-    </svg>
+    <span className="grid flex-none place-items-center rounded-xl bg-brand" style={{ width: size, height: size }}>
+      <Drop className="size-[70%]" />
+    </span>
   );
 }

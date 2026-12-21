@@ -1,8 +1,8 @@
-import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rename, unlink, writeFile } from "node:fs/promises";
 import { dirname, resolve, sep } from "node:path";
 
 /**
- * Where uploaded files (delivery photos) are kept. The API only talks to this
+ * Where uploaded files (delivery photos, product photos) are kept. The API only talks to this
  * interface, so production can swap the local-disk version for object storage
  * (for example S3 in the UAE region) without touching the features that use it.
  */
@@ -10,6 +10,8 @@ export interface FileStorage {
   put(key: string, data: Buffer, contentType: string): Promise<void>;
   /** Returns null when the file does not exist. */
   get(key: string): Promise<Buffer | null>;
+  /** Removes a file that is no longer referenced. Missing files are ignored. */
+  remove(key: string): Promise<void>;
 }
 
 export const FILE_STORAGE = Symbol("FILE_STORAGE");
@@ -46,6 +48,14 @@ export class LocalDiskStorage implements FileStorage {
       throw e;
     }
   }
+
+  async remove(key: string) {
+    try {
+      await unlink(this.path(key));
+    } catch (e) {
+      if ((e as NodeJS.ErrnoException).code !== "ENOENT") throw e;
+    }
+  }
 }
 
 /** Works out the image type from the file's first bytes, not from what the client claims. */
@@ -53,5 +63,7 @@ export function sniffImage(buf: Buffer): { contentType: string; ext: string } | 
   if (buf.length > 3 && buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) return { contentType: "image/jpeg", ext: "jpg" };
   if (buf.length > 8 && buf.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) return { contentType: "image/png", ext: "png" };
   if (buf.length > 12 && buf.toString("ascii", 0, 4) === "RIFF" && buf.toString("ascii", 8, 12) === "WEBP") return { contentType: "image/webp", ext: "webp" };
+  // AVIF: an ISO-BMFF "ftyp" box whose major brand is avif (still) or avis (sequence).
+  if (buf.length > 12 && buf.toString("ascii", 4, 8) === "ftyp" && ["avif", "avis"].includes(buf.toString("ascii", 8, 12))) return { contentType: "image/avif", ext: "avif" };
   return null;
 }

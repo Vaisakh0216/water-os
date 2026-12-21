@@ -42,7 +42,7 @@ export default async function DispatchPage({ searchParams }: { searchParams: Pro
       }>{t.nav.dispatch}</PageTitle>
 
       <form className="flex flex-wrap items-end gap-2">
-        <label><span className="label">{t.dispatch.date}</span><input className="field w-auto bg-sun" type="date" name="date" defaultValue={date} /></label>
+        <label><span className="label">{t.dispatch.date}</span><input className="field w-auto" type="date" name="date" defaultValue={date} /></label>
         <button className="btn">{t.dispatch.show}</button>
         <p className="ms-auto self-center text-sm text-mute">{t.dispatch.driverApp}</p>
       </form>
@@ -83,7 +83,7 @@ export default async function DispatchPage({ searchParams }: { searchParams: Pro
 
       <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.6fr)]">
         <section className="card content-start">
-          <h2 className="mb-3 flex items-center justify-between text-lg font-bold">{t.dispatch.unassigned}<span className="tag bg-sun">{unassigned.length}</span></h2>
+          <h2 className="mb-3 flex items-center justify-between text-lg font-semibold">{t.dispatch.unassigned}<span className="tag bg-brand text-white">{unassigned.length}</span></h2>
           {unassigned.length === 0 ? <p className="text-mute">{t.dispatch.noneUnassigned}</p> : (
             <form action={assignAction} className="grid gap-2">
               <input type="hidden" name="date" value={date} />
@@ -119,11 +119,11 @@ export default async function DispatchPage({ searchParams }: { searchParams: Pro
               <section key={r.id} className="card">
                 <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                   <div>
-                    <h2 className="text-lg font-bold">{r.code}</h2>
+                    <h2 className="text-lg font-semibold">{r.code}</h2>
                     <p className="text-sm text-mute">{r.driver} · {r.vehicle}{r.depot ? ` · ${pick(lang, r.depot, r.depotAr)}` : ""}</p>
                   </div>
                   <div className="flex items-center gap-2">
-                    <span className={`tag ${r.status === "in_progress" ? "bg-sun" : r.status === "completed" ? "bg-ok-soft text-ok" : ""}`}>{t.dispatch.routeStatus[r.status]}</span>
+                    <span className={`tag ${r.status === "in_progress" ? "bg-brand text-white" : r.status === "completed" ? "bg-ok-soft text-ok" : ""}`}>{t.dispatch.routeStatus[r.status]}</span>
                     {r.status === "planned" && r.stops.length > 0 && (
                       <form action={startRouteAction}><input type="hidden" name="date" value={date} /><input type="hidden" name="routeId" value={r.id} /><button className="btn-primary">{t.dispatch.start}</button></form>
                     )}
@@ -131,7 +131,7 @@ export default async function DispatchPage({ searchParams }: { searchParams: Pro
                 </div>
                 <div className="mb-3 grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 text-sm">
                   <span className="text-mute">{t.dispatch.load}</span>
-                  <div className="h-3 overflow-hidden rounded-lg bg-rule"><div className={`h-full rounded-lg ${pct > 90 ? "bg-bad" : "bg-ink"}`} style={{ width: `${pct}%` }} /></div>
+                  <div className="h-3 overflow-hidden rounded-lg bg-tint"><div className={`h-full rounded-lg ${pct > 90 ? "bg-bad" : "bg-brand"}`} style={{ width: `${pct}%` }} /></div>
                   <b className="tabular-nums" dir="ltr">{r.load} / {r.capacity}</b>
                 </div>
                 <div className="mb-4 flex flex-wrap items-center gap-2 text-sm">
@@ -147,7 +147,7 @@ export default async function DispatchPage({ searchParams }: { searchParams: Pro
                 <ol className="grid gap-2">
                   {r.stops.map((s, i) => (
                     <li key={s.id} className="flex min-h-12 items-center gap-3 rounded-2xl bg-surface px-3 py-2">
-                      <span className="grid size-8 flex-none place-items-center rounded-full bg-ink text-sm font-bold text-white">{s.sequence}</span>
+                      <span className="grid size-8 flex-none place-items-center rounded-full bg-brand-soft text-sm font-semibold text-brand-deep">{s.sequence}</span>
                       <span className="min-w-0 flex-1">
                         <b className="block truncate">{pick(lang, s.customer, s.customerAr)}</b>
                         <span className="text-xs text-mute">{s.orderNumber} · {s.area ?? "—"} · {fmtNumber(lang, s.quantity)}</span>

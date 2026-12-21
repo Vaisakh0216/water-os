@@ -60,6 +60,14 @@ const en = {
   photos: "Photos",
   removePhoto: "Remove photo",
   photoLimit: "Up to 3 photos.",
+  hello: (name: string) => `Hello, ${name}`,
+  done: "Done",
+  left: "Left",
+  nextStop: "Next stop",
+  allStops: "All stops",
+  stopsTitle: "Stops",
+  open: "Open",
+  route: "Route",
 };
 
 export type Dict = typeof en;
@@ -122,6 +130,14 @@ const ar: Dict = {
   photos: "الصور",
   removePhoto: "حذف الصورة",
   photoLimit: "حتى 3 صور.",
+  hello: (name: string) => `مرحباً، ${name}`,
+  done: "منجز",
+  left: "متبقٍ",
+  nextStop: "التوقف التالي",
+  allStops: "كل التوقفات",
+  stopsTitle: "التوقفات",
+  open: "فتح",
+  route: "المسار",
 };
 
 export const dicts = { en, ar };

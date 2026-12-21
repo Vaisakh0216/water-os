@@ -1,5 +1,5 @@
 import {
-  Body, ConflictException, Controller, Get, HttpCode, Inject, Injectable, NotFoundException, Param, ParseUUIDPipe, Patch, Post, UnprocessableEntityException,
+  Body, ConflictException, Controller, Get, Header, HttpCode, Inject, Injectable, NotFoundException, Param, ParseUUIDPipe, Patch, Post, UnprocessableEntityException,
 } from "@nestjs/common";
 import { and, asc, desc, eq, gte, inArray, sql } from "drizzle-orm";
 import { schema } from "@water-os/db";
@@ -13,6 +13,7 @@ import { addDays, nextWeekday, uaeToday } from "../common/dates.js";
 import { ZodPipe } from "../common/zod.pipe.js";
 import { TenantDb, type Tx } from "../db/db.module.js";
 import { OrdersService } from "../orders/orders.service.js";
+import { ProductsService } from "../products/products.controller.js";
 import { RecurringService } from "./recurring.js";
 
 const { customers: c, products: p, orders: o, orderItems: oi, bottleMovements: bm, tenants: t, recurringPlans: rp } = schema;
@@ -31,6 +32,7 @@ export class MeService {
     @Inject(TenantDb) private readonly tdb: TenantDb,
     @Inject(OrdersService) private readonly orders: OrdersService,
     @Inject(RecurringService) private readonly recurring: RecurringService,
+    @Inject(ProductsService) private readonly products_: ProductsService,
   ) {}
 
   home(user: AuthUser) {
@@ -86,13 +88,7 @@ export class MeService {
   }
 
   products(user: AuthUser) {
-    return this.tdb.withTenant(user.tenantId, (tx) =>
-      tx
-        .select({ id: p.id, sku: p.sku, name: p.name, nameAr: p.nameAr, sizeLitres: p.sizeLitres, isReturnable: p.isReturnable, unitPrice: p.unitPrice, depositAmount: p.depositAmount })
-        .from(p)
-        .where(eq(p.active, true))
-        .orderBy(asc(p.sku)),
-    );
+    return this.products_.list(user.tenantId, true);
   }
 
   createOrder(user: AuthUser, input: MyOrderCreateInput) {
@@ -170,7 +166,10 @@ export class MeService {
 @Controller("me")
 @CustomerRoute()
 export class MeController {
-  constructor(@Inject(MeService) private readonly svc: MeService) {}
+  constructor(
+    @Inject(MeService) private readonly svc: MeService,
+    @Inject(ProductsService) private readonly productsSvc: ProductsService,
+  ) {}
 
   @Get()
   home(@CurrentUser() user: AuthUser) {
@@ -180,6 +179,12 @@ export class MeController {
   @Get("products")
   products(@CurrentUser() user: AuthUser) {
     return this.svc.products(user);
+  }
+
+  @Get("products/:id/image")
+  @Header("cache-control", "private, max-age=86400")
+  productImage(@CurrentUser() user: AuthUser, @Param("id", ParseUUIDPipe) id: string) {
+    return this.productsSvc.image(user.tenantId, id, true);
   }
 
   @Get("orders")

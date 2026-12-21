@@ -24,13 +24,13 @@ export default async function OverviewPage() {
         <Kpi label={t.overview.customers} value={fmtNumber(lang, s.customers.active)} sub={`${t.overview.failed}: ${fmtNumber(lang, s.today.failed)}`} />
       </div>
       <section className="card">
-        <h2 className="mb-4 text-lg font-bold">{t.overview.byStatus}</h2>
+        <h2 className="mb-4 text-lg font-semibold">{t.overview.byStatus}</h2>
         {s.byStatus.length === 0 ? <p className="text-mute">{t.overview.none}</p> : (
           <div className="grid gap-3">
             {s.byStatus.map((b) => (
               <div key={b.status} className="grid grid-cols-[minmax(0,150px)_minmax(0,1fr)_auto] items-center gap-3">
                 <StatusTag status={b.status} label={t.statuses[b.status]} />
-                <div className="h-3 overflow-hidden rounded-lg bg-rule"><div className="h-full rounded-lg bg-ink" style={{ width: `${(b.n / max) * 100}%` }} /></div>
+                <div className="h-3 overflow-hidden rounded-lg bg-tint"><div className="h-full rounded-lg bg-brand" style={{ width: `${(b.n / max) * 100}%` }} /></div>
                 <b>{fmtNumber(lang, b.n)}</b>
               </div>
             ))}

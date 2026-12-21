@@ -1,3 +1,4 @@
+import { Icon } from "@water-os/ui";
 import { useEffect, useRef, useState } from "react";
 import { useT } from "./i18n";
 
@@ -55,8 +56,8 @@ export function Scanner({ expected, onMatch, onClose }: { expected: string; onMa
   return (
     <div className="fixed inset-0 z-20 grid content-start gap-4 bg-surface p-4" role="dialog" aria-modal="true" aria-label={t.scan}>
       <div className="flex items-center justify-between">
-        <h2 className="text-xl font-bold">{t.scan}</h2>
-        <button className="btn" onClick={onClose}>{t.close}</button>
+        <h2 className="text-xl font-semibold">{t.scan}</h2>
+        <button className="grid size-11 place-items-center rounded-full border border-rule" aria-label={t.close} onClick={onClose}><Icon name="x" className="size-5" /></button>
       </div>
       {cameraOk ? (
         <video ref={video} playsInline muted className="aspect-square w-full rounded-3xl bg-ink object-cover" />
@@ -65,7 +66,7 @@ export function Scanner({ expected, onMatch, onClose }: { expected: string; onMa
       )}
       <form className="grid gap-2" onSubmit={(e) => { e.preventDefault(); check(typed); }}>
         <label><span className="label">{t.scanType}</span><input className="field" value={typed} onChange={(e) => setTyped(e.target.value)} dir="ltr" placeholder="C-1001" /></label>
-        <button className="btn">{t.scanCheck}</button>
+        <button className="btn-primary">{t.scanCheck}</button>
       </form>
       {error && <p role="alert" className="rounded-2xl bg-bad-soft px-4 py-3 font-semibold text-bad">{error}</p>}
     </div>

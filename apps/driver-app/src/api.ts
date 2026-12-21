@@ -13,6 +13,7 @@ export interface Stop {
 export interface StockLine { productId: string; product: string; productAr: string | null; isReturnable: boolean; loaded: number; delivered: number; onVanFull: number; onVanEmpty: number }
 export interface Route { id: string; code: string; status: RouteStatus; routeDate: string; vehicle: string; capacity: number; depot: string | null; depotAr: string | null; stock: StockLine[]; stops: Stop[] }
 export interface Day { date: string; routes: Route[] }
+export interface Product { id: string; sku: string; name: string; nameAr: string | null; sizeLitres: string; isReturnable: boolean; imageVersion: number | null }
 
 export class HttpError extends Error {
   constructor(public status: number, message: string) {
@@ -65,6 +66,17 @@ export async function loadDay(date: string): Promise<{ day: Day; offline: boolea
     const cached = await kv.get<Day>(`day:${date}`);
     if (cached) return { day: cached, offline: true };
     throw e;
+  }
+}
+
+/** The company's products, for pictures. Falls back to the copy saved on this phone. */
+export async function loadProducts(): Promise<Product[]> {
+  try {
+    const products = await request<Product[]>("/products");
+    await kv.set("products", products);
+    return products;
+  } catch {
+    return (await kv.get<Product[]>("products")) ?? [];
   }
 }
 

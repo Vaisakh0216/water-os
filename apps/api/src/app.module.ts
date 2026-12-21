@@ -12,7 +12,7 @@ import { FleetController } from "./fleet/fleet.controller.js";
 import { HealthController } from "./health/health.controller.js";
 import { OrdersController } from "./orders/orders.controller.js";
 import { OrdersService } from "./orders/orders.service.js";
-import { ProductsController } from "./products/products.controller.js";
+import { ProductsController, ProductsService } from "./products/products.controller.js";
 import { FILE_STORAGE, LocalDiskStorage } from "./storage/storage.js";
 import { CustomerAuthController, CustomerAuthService } from "./customer/customer-auth.js";
 import { MeController, MeService } from "./customer/me.js";
@@ -39,7 +39,7 @@ export class AppModule {
         CustomersService, OrdersService, RoutesService,
         { provide: FILE_STORAGE, useFactory: () => new LocalDiskStorage(config.STORAGE_DIR) },
         { provide: MESSAGE_SENDER, useFactory: () => new DevLogSender() },
-        MessagesService, CustomerAuthService, MeService, RecurringService,
+        MessagesService, CustomerAuthService, MeService, RecurringService, ProductsService,
       ],
     };
   }
