@@ -28,3 +28,14 @@ export async function createCustomerAction(formData: FormData) {
   revalidatePath("/customers");
   redirect(`/customers/${id}`);
 }
+
+export async function updateLocationAction(formData: FormData) {
+  const id = String(formData.get("id"));
+  try {
+    await api(`/customers/${id}`, { method: "PATCH", json: { latitude: opt(formData.get("latitude")), longitude: opt(formData.get("longitude")) } });
+  } catch (e) {
+    redirect(`/customers/${id}?error=${encodeURIComponent(errorMessage(e))}`);
+  }
+  revalidatePath(`/customers/${id}`);
+  redirect(`/customers/${id}`);
+}

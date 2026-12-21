@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { FAILURE_REASONS, type FailureReason, type OrderStatus } from "@water-os/validation";
 import { getSession, HttpError, loadDay, localDate, login, type Day, type Route, type Session, type Stop } from "./api";
 import { dicts, LangCtx, pick, useT, type Lang } from "./i18n";
-import { dismiss, enqueue, list, newKey, subscribe, type OutboxItem } from "./outbox";
+import { dismiss, enqueue, list, newKey, subscribe, type OutboxItem, type PhotoBody } from "./outbox";
 import { Scanner } from "./Scanner";
 import { kv } from "./store";
 
@@ -80,7 +80,17 @@ function overlay(day: Day, outbox: OutboxItem[]): Day {
   const pending = outbox.filter((i) => i.state === "pending");
   const orderState = new Map<string, OrderStatus>();
   const routeState = new Map<string, Route["status"]>();
+  // Van stock changes from deliveries not yet synced, per route and product.
+  const vanChange = new Map<string, { full: number; empty: number }>();
   for (const i of pending) {
+    if (i.kind === "deliver" && i.orderId) {
+      const route = day.routes.find((r) => r.stops.some((s) => s.orderId === i.orderId));
+      for (const l of (i.body as { lines: { productId: string; deliveredFull: number; collectedEmpty: number }[] }).lines) {
+        const k = `${route?.id}:${l.productId}`;
+        const cur = vanChange.get(k) ?? { full: 0, empty: 0 };
+        vanChange.set(k, { full: cur.full - l.deliveredFull, empty: cur.empty + l.collectedEmpty });
+      }
+    }
     if (i.kind === "deliver" && i.orderId) orderState.set(i.orderId, "delivered");
     if (i.kind === "fail" && i.orderId) orderState.set(i.orderId, "failed");
     if (i.kind === "start" && i.routeId) routeState.set(i.routeId, "in_progress");
@@ -91,6 +101,10 @@ function overlay(day: Day, outbox: OutboxItem[]): Day {
     routes: day.routes.map((r) => ({
       ...r,
       status: routeState.get(r.id) ?? r.status,
+      stock: (r.stock ?? []).map((l) => {
+        const ch = vanChange.get(`${r.id}:${l.productId}`);
+        return ch ? { ...l, onVanFull: l.onVanFull + ch.full, onVanEmpty: l.onVanEmpty + ch.empty } : l;
+      }),
       stops: r.stops.map((s) => ({ ...s, status: orderState.get(s.orderId) ?? s.status })),
     })),
   };
@@ -172,6 +186,7 @@ function Today({ session, onSignOut }: { session: Session; onSignOut: () => void
                 <span className="rounded-full bg-surface px-3 py-1 text-xs font-bold">{t.routeStatus[r.status]}</span>
               </div>
               <p className="mt-2 text-sm font-semibold">{r.stops.length - open} / {r.stops.length} {t.stops}</p>
+              <VanStock route={r} />
               {r.status === "planned" && <button className="btn mt-3 w-full bg-ink text-white" onClick={() => void routeAction(r, "start")}>{t.startRoute}</button>}
               {r.status === "in_progress" && open === 0 && <button className="btn mt-3 w-full bg-ink text-white" onClick={() => void routeAction(r, "complete")}>{t.completeRoute}</button>}
             </div>
@@ -194,6 +209,28 @@ function Today({ session, onSignOut }: { session: Session; onSignOut: () => void
       })}
       <button className="mt-4 text-sm font-semibold text-mute underline" onClick={onSignOut}>{t.signOut}</button>
     </main>
+  );
+}
+
+function VanStock({ route }: { route: Route }) {
+  const { lang, t } = useT();
+  const loaded = route.stock.filter((l) => l.loaded > 0 || l.onVanEmpty > 0);
+  return (
+    <div className="mt-3 rounded-2xl bg-surface/70 px-3 py-2 text-sm">
+      <b className="block">{t.vanStock}</b>
+      {loaded.length === 0 ? <span className="text-mute">{t.vanNotLoaded}</span> : (
+        <ul className="grid gap-0.5">
+          {loaded.map((l) => (
+            <li key={l.productId} className="flex justify-between gap-2">
+              <span className="truncate">{pick(lang, l.product, l.productAr)}</span>
+              <span className="flex-none tabular-nums">
+                <b>{l.onVanFull}</b> {t.vanFull}{l.isReturnable && <> · <b>{l.onVanEmpty}</b> {t.vanEmpty}</>}
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
   );
 }
 
@@ -226,6 +263,66 @@ async function proofBase(extra: { otp?: string; recipientName?: string; customer
   };
 }
 
+/** Shrinks a camera photo to at most 1600 px as JPEG, so it uploads quickly on mobile data. */
+async function shrink(file: File): Promise<Blob> {
+  try {
+    const bmp = await createImageBitmap(file);
+    const scale = Math.min(1, 1600 / Math.max(bmp.width, bmp.height));
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.round(bmp.width * scale);
+    canvas.height = Math.round(bmp.height * scale);
+    canvas.getContext("2d")!.drawImage(bmp, 0, 0, canvas.width, canvas.height);
+    bmp.close();
+    return await new Promise((resolve) => canvas.toBlob((b) => resolve(b ?? file), "image/jpeg", 0.75));
+  } catch {
+    return file;
+  }
+}
+
+const MAX_PHOTOS = 3;
+interface Shot { key: string; blob: Blob; url: string; takenAt: string }
+
+
+function Photos({ photos, setPhotos }: { photos: Shot[]; setPhotos: (fn: (p: Shot[]) => Shot[]) => void }) {
+  const { t } = useT();
+  return (
+    <section className="card grid gap-3">
+      <div className="flex items-center justify-between gap-2">
+        <b>{t.photos}</b>
+        <span className="text-xs text-mute">{t.photoLimit}</span>
+      </div>
+      {photos.length > 0 && (
+        <div className="grid grid-cols-3 gap-2">
+          {photos.map((p) => (
+            <div key={p.key} className="relative">
+              <img src={p.url} alt="" className="aspect-square w-full rounded-2xl object-cover" />
+              <button type="button" className="absolute end-1 top-1 grid size-9 place-items-center rounded-full bg-ink text-white" aria-label={t.removePhoto} onClick={() => setPhotos((ps) => ps.filter((x) => x.key !== p.key))}>×</button>
+            </div>
+          ))}
+        </div>
+      )}
+      {photos.length < MAX_PHOTOS && (
+        <label className="btn cursor-pointer">
+          📷 {t.addPhoto}
+          <input
+            type="file"
+            accept="image/*"
+            capture="environment"
+            className="sr-only"
+            onChange={async (e) => {
+              const file = e.target.files?.[0];
+              e.target.value = "";
+              if (!file) return;
+              const blob = await shrink(file);
+              setPhotos((ps) => (ps.length >= MAX_PHOTOS ? ps : [...ps, { key: newKey(), blob, url: URL.createObjectURL(blob), takenAt: new Date().toISOString() }]));
+            }}
+          />
+        </label>
+      )}
+    </section>
+  );
+}
+
 function Counter({ label, value, set, max }: { label: string; value: number; set: (n: number) => void; max: number }) {
   return (
     <div className="flex items-center justify-between gap-3">
@@ -252,6 +349,7 @@ function StopScreen({ stop, route, onBack }: { stop: Stop; route: Route; onBack:
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<{ ok: boolean; text: string }>();
+  const [photos, setPhotos] = useState<Shot[]>([]);
   const done = !isOpen(stop.status);
   const started = route.status === "in_progress";
 
@@ -267,18 +365,25 @@ function StopScreen({ stop, route, onBack }: { stop: Stop; route: Route; onBack:
     await enqueue({ id, orderId: stop.orderId, kind, path: `/orders/${stop.orderId}/${kind}`, body });
     const item = (await list()).find((i) => i.id === id);
     setBusy(false);
-    if (!item) return onBack(); // accepted by the server
-    if (item.state === "rejected") {
+    if (item?.state === "rejected") {
       await dismiss(id);
       setMessage({ ok: false, text: item.error ?? t.rejected });
       return;
     }
+    // Photos go after the delivery, so the office always has the delivery first.
+    for (const p of photos) {
+      const body: PhotoBody = { idempotencyKey: p.key, takenAt: p.takenAt, blob: p.blob };
+      await enqueue({ id: p.key, orderId: stop.orderId, kind: "photo", path: `/orders/${stop.orderId}/photos`, body });
+    }
+    if (!item) return onBack(); // accepted by the server
     setMessage({ ok: true, text: t.savedOffline });
     setTimeout(onBack, 1500);
   };
 
   const telHref = `tel:${stop.phone.replace(/\s/g, "")}`;
-  const mapHref = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(stop.address)}`;
+  const mapHref = stop.latitude != null && stop.longitude != null
+    ? `https://www.google.com/maps/dir/?api=1&destination=${stop.latitude},${stop.longitude}`
+    : `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(stop.address)}`;
 
   return (
     <main className="grid gap-4 p-4">
@@ -322,6 +427,7 @@ function StopScreen({ stop, route, onBack }: { stop: Stop; route: Route; onBack:
             <span className="text-xs text-mute">{t.otpHint}</span>
           </label>
           <label><span className="label">{t.recipient}</span><input className="field" value={recipient} onChange={(e) => setRecipient(e.target.value)} /></label>
+          <Photos photos={photos} setPhotos={setPhotos} />
           <p className="text-xs text-mute">{t.location}</p>
           <button className="btn-primary" disabled={busy || (otp.length > 0 && otp.length < 4)} onClick={() => void submit("deliver")}>{busy ? t.saving : t.confirm}</button>
           <button className="btn bg-bad-soft text-bad" onClick={() => setFailing(true)}>{t.cantDeliver}</button>
@@ -338,6 +444,7 @@ function StopScreen({ stop, route, onBack }: { stop: Stop; route: Route; onBack:
             </label>
           ))}
           <label><span className="label">{t.note}</span><input className="field" value={note} onChange={(e) => setNote(e.target.value)} /></label>
+          <Photos photos={photos} setPhotos={setPhotos} />
           <button className="btn-primary bg-bad text-white shadow-none" disabled={busy} onClick={() => void submit("fail")}>{busy ? t.saving : t.submitFail}</button>
           <button className="btn" onClick={() => setFailing(false)}>{t.back}</button>
         </section>

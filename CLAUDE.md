@@ -11,7 +11,9 @@ Multi-tenant SaaS for UAE water distribution companies. pnpm + Turborepo monorep
 
 ## Rules
 - Tenant isolation is enforced by Postgres row-level security (`packages/db/migrations/0001_tenant_rls.sql`). Every new tenant table needs `tenant_id`, an RLS policy and grants for `water_app`. Never take a tenant id from the request body.
-- The bottle ledger (`bottle_movements`) and `audit_log` are append-only. Corrections are new rows.
+- The bottle ledger (`bottle_movements`), `audit_log`, `delivery_proofs`, `delivery_photos`, `van_stock_movements` and `van_reconciliations` are append-only. Corrections are new rows.
+- Uploaded files go through the `FileStorage` interface (`apps/api/src/storage/storage.ts`), never straight to disk. Check image type from the bytes (`sniffImage`), not the client's content type.
+- A delivery on a started route also writes `van_stock_movements` (`OrdersService.takeFromVan`). Keep the two in the same transaction.
 - Driver endpoints must never return `orders.delivery_otp`; drivers get the code from the customer.
 - Drivers may only act on orders on their own route after it has started (`OrdersService.assertDriverOwns`).
 - In Drizzle raw SQL subqueries, write table-qualified column names: Drizzle drops table prefixes when a query reads a single table.

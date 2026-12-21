@@ -29,6 +29,20 @@
       "when": 1797847245462,
       "tag": "0003_dispatch_rls",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1797850070840,
+      "tag": "0004_van_stock_photos_locations",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1797850071685,
+      "tag": "0005_van_stock_photos_rls",
+      "breakpoints": true
     }
   ]
 }

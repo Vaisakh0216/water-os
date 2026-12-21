@@ -1,14 +1,16 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import QRCode from "qrcode";
-import { Kpi, PageTitle, StatusTag, Table } from "@/components/ui";
+import { ErrorNote, Kpi, PageTitle, StatusTag, Table } from "@/components/ui";
 import { api, ApiError } from "@/lib/api";
 import { fmtMoney, fmtNumber, getDict, pick } from "@/lib/i18n";
 import type { CustomerDetail } from "@/lib/types";
+import { updateLocationAction } from "../actions";
 
-export default async function CustomerPage({ params }: { params: Promise<{ id: string }> }) {
+export default async function CustomerPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ error?: string }> }) {
   const { lang, t } = await getDict();
   const { id } = await params;
+  const { error } = await searchParams;
   const c = await api<CustomerDetail>(`/customers/${id}`).catch((e) => {
     if (e instanceof ApiError && (e.status === 404 || e.status === 400)) notFound();
     throw e;
@@ -26,14 +28,32 @@ export default async function CustomerPage({ params }: { params: Promise<{ id: s
         ))}
       </div>
 
-      <section className="card flex flex-wrap items-center gap-5">
-        {/* SVG generated on the server from the customer code only. */}
-        <div className="size-32 flex-none overflow-hidden rounded-2xl bg-white p-2" dangerouslySetInnerHTML={{ __html: qr }} />
-        <div className="max-w-md">
-          <h2 className="text-lg font-bold">{t.customers.doorQr} · {c.code}</h2>
-          <p className="text-sm text-mute">{t.customers.doorQrHint}</p>
-        </div>
-      </section>
+      <ErrorNote message={error} />
+      <div className="grid gap-5 lg:grid-cols-2">
+        <section className="card flex flex-wrap items-center gap-5">
+          {/* SVG generated on the server from the customer code only. */}
+          <div className="size-32 flex-none overflow-hidden rounded-2xl bg-white p-2" dangerouslySetInnerHTML={{ __html: qr }} />
+          <div className="max-w-md flex-1">
+            <h2 className="text-lg font-bold">{t.customers.doorQr} · {c.code}</h2>
+            <p className="text-sm text-mute">{t.customers.doorQrHint}</p>
+          </div>
+        </section>
+        <form action={updateLocationAction} className="card grid content-start gap-3">
+          <input type="hidden" name="id" value={c.id} />
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="text-lg font-bold">{t.customers.location}</h2>
+            {c.latitude != null && c.longitude != null && (
+              <a className="text-sm font-semibold underline" target="_blank" rel="noreferrer" href={`https://www.google.com/maps?q=${c.latitude},${c.longitude}`}>{t.customers.openMap}</a>
+            )}
+          </div>
+          <p className="text-sm text-mute">{c.latitude == null ? t.customers.locationNone : t.customers.locationUse}</p>
+          <div className="grid grid-cols-2 gap-3">
+            <label><span className="label">{t.customers.latitude}</span><input className="field" name="latitude" inputMode="decimal" required dir="ltr" defaultValue={c.latitude ?? ""} placeholder="25.2048" /></label>
+            <label><span className="label">{t.customers.longitude}</span><input className="field" name="longitude" inputMode="decimal" required dir="ltr" defaultValue={c.longitude ?? ""} placeholder="55.2708" /></label>
+          </div>
+          <button className="btn w-fit">{t.customers.saveLocation}</button>
+        </form>
+      </div>
 
       <div className="grid gap-5 lg:grid-cols-2">
         <section className="card">
@@ -54,7 +74,7 @@ export default async function CustomerPage({ params }: { params: Promise<{ id: s
           <Table head={[t.bottles.when, t.orders.product, t.bottles.change]}>
             {c.recentMovements.map((m) => (
               <tr key={m.id}>
-                <td className="td text-xs">{new Date(m.occurredAt).toLocaleString(lang === "ar" ? "ar-AE-u-nu-latn" : "en-AE", { dateStyle: "medium", timeStyle: "short" })}</td>
+                <td className="td text-xs">{new Date(m.occurredAt).toLocaleString(lang === "ar" ? "ar-AE-u-nu-latn" : "en-AE", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Dubai" })}</td>
                 <td className="td">{t.movements[m.type]}<div className="text-xs text-mute">{m.note}</div></td>
                 <td className={`td text-end font-bold tabular-nums ${m.quantity < 0 ? "text-bad" : "text-ok"}`} dir="ltr">{m.quantity > 0 ? "+" : ""}{m.quantity}</td>
               </tr>

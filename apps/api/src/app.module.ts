@@ -13,6 +13,7 @@ import { HealthController } from "./health/health.controller.js";
 import { OrdersController } from "./orders/orders.controller.js";
 import { OrdersService } from "./orders/orders.service.js";
 import { ProductsController } from "./products/products.controller.js";
+import { FILE_STORAGE, LocalDiskStorage } from "./storage/storage.js";
 
 @Module({})
 export class AppModule {
@@ -27,7 +28,10 @@ export class AppModule {
       module: AppModule,
       imports: [configModule, DbModule, AuthModule],
       controllers: [HealthController, CustomersController, ProductsController, OrdersController, BottlesController, DashboardController, FleetController, RoutesController, DriverController],
-      providers: [CustomersService, OrdersService, RoutesService],
+      providers: [
+        CustomersService, OrdersService, RoutesService,
+        { provide: FILE_STORAGE, useFactory: () => new LocalDiskStorage(config.STORAGE_DIR) },
+      ],
     };
   }
 }

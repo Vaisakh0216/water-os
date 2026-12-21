@@ -3,10 +3,10 @@ import type { OrderStatus, RouteStatus } from "@water-os/validation";
 import { ErrorNote, PageTitle, StatusTag } from "@/components/ui";
 import { api } from "@/lib/api";
 import { fmtNumber, getDict, pick } from "@/lib/i18n";
-import { assignAction, createRouteAction, createVanAction, moveAction, startRouteAction, unassignAction } from "./actions";
+import { assignAction, createRouteAction, createVanAction, moveAction, optimiseAction, startRouteAction, unassignAction } from "./actions";
 
 interface Stop { id: string; sequence: number; orderId: string; orderNumber: string; status: OrderStatus; slot: string | null; customer: string; customerAr: string | null; area: string | null; quantity: number }
-interface Route { id: string; code: string; status: RouteStatus; vehicle: string; capacity: number; driver: string; depot: string | null; depotAr: string | null; load: number; stops: Stop[] }
+interface Route { id: string; code: string; status: RouteStatus; vehicle: string; capacity: number; driver: string; depot: string | null; depotAr: string | null; load: number; km: number; missingLocation: number; stops: Stop[] }
 interface Unassigned { id: string; orderNumber: string; status: OrderStatus; slot: string | null; customer: string; customerAr: string | null; area: string | null; quantity: number }
 interface Board { date: string; routes: Route[]; unassigned: Unassigned[] }
 interface Van { id: string; code: string; capacity: number; depot: string | null }
@@ -17,7 +17,7 @@ function today() {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 }
 
-type SP = { date?: string; newRoute?: string; newVan?: string; error?: string };
+type SP = { date?: string; newRoute?: string; newVan?: string; error?: string; optimised?: string };
 
 export default async function DispatchPage({ searchParams }: { searchParams: Promise<SP> }) {
   const { lang, t } = await getDict();
@@ -47,6 +47,15 @@ export default async function DispatchPage({ searchParams }: { searchParams: Pro
         <p className="ms-auto self-center text-sm text-mute">{t.dispatch.driverApp}</p>
       </form>
       <ErrorNote message={sp.error} />
+      {sp.optimised && (() => {
+        const [code, before, after, missing] = sp.optimised.split("|");
+        return (
+          <p role="status" className="rounded-3xl bg-ok-soft px-5 py-3 text-sm font-semibold text-ok">
+            {code}: {t.dispatch.optimised} {t.dispatch.before} {fmtNumber(lang, before ?? "0")} {t.dispatch.km}, {t.dispatch.after} {fmtNumber(lang, after ?? "0")} {t.dispatch.km}.
+            {Number(missing) > 0 && <span className="block">{fmtNumber(lang, missing ?? "0")} {t.dispatch.noLocation}.</span>}
+          </p>
+        );
+      })()}
 
       {sp.newRoute && (
         <form action={createRouteAction} className="card grid gap-4 md:grid-cols-4 md:items-end">
@@ -120,10 +129,20 @@ export default async function DispatchPage({ searchParams }: { searchParams: Pro
                     )}
                   </div>
                 </div>
-                <div className="mb-4 grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 text-sm">
+                <div className="mb-3 grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 text-sm">
                   <span className="text-mute">{t.dispatch.load}</span>
                   <div className="h-3 overflow-hidden rounded-lg bg-rule"><div className={`h-full rounded-lg ${pct > 90 ? "bg-bad" : "bg-ink"}`} style={{ width: `${pct}%` }} /></div>
                   <b className="tabular-nums" dir="ltr">{r.load} / {r.capacity}</b>
+                </div>
+                <div className="mb-4 flex flex-wrap items-center gap-2 text-sm">
+                  <span className="text-mute" title={t.dispatch.straightLine}>{t.dispatch.distance} ≈ <b className="text-ink">{fmtNumber(lang, r.km)} {t.dispatch.km}</b></span>
+                  {r.missingLocation > 0 && <span className="tag">{fmtNumber(lang, r.missingLocation)} {t.dispatch.noLocation}</span>}
+                  <span className="ms-auto flex flex-wrap gap-2">
+                    {r.status !== "completed" && r.stops.length > 1 && (
+                      <form action={optimiseAction}><input type="hidden" name="date" value={date} /><input type="hidden" name="routeId" value={r.id} /><input type="hidden" name="code" value={r.code} /><button className="btn min-h-10 px-4">{t.dispatch.optimise}</button></form>
+                    )}
+                    <Link href={`/dispatch/${r.id}`} className="btn min-h-10 px-4">{t.dispatch.vanStock}</Link>
+                  </span>
                 </div>
                 <ol className="grid gap-2">
                   {r.stops.map((s, i) => (

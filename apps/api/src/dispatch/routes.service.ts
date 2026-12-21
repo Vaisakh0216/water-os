@@ -1,12 +1,20 @@
 import { ConflictException, ForbiddenException, Inject, Injectable, NotFoundException, UnprocessableEntityException } from "@nestjs/common";
 import { and, asc, eq, inArray, notInArray, sql } from "drizzle-orm";
 import { schema } from "@water-os/db";
-import type { RouteCreateInput } from "@water-os/validation";
+import type { RouteCreateInput, VanLoadInput, VanReconcileInput } from "@water-os/validation";
 import { audit } from "../common/audit.js";
 import type { AuthUser } from "../common/auth-context.js";
 import { TenantDb, type Tx } from "../db/db.module.js";
+import { planRoute, routeKm, type PlanStop, type Point } from "./optimise.js";
 
-const { deliveryRoutes: r, routeStops: rs, orders: o, orderItems: oi, customers: c, vehicles: v, users: u, depots: d, products: p } = schema;
+const {
+  deliveryRoutes: r, routeStops: rs, orders: o, orderItems: oi, customers: c, vehicles: v, users: u, depots: d, products: p,
+  vanStockMovements: vsm, vanReconciliations: vr,
+} = schema;
+
+const pointOf = (lat: number | null | undefined, lng: number | null | undefined): Point | null => (lat != null && lng != null ? { lat, lng } : null);
+const isDone = (status: string) => ["delivered", "failed", "cancelled"].includes(status);
+const round1 = (n: number) => Math.round(n * 10) / 10;
 
 // Written with explicit table names: Drizzle drops the table prefix when a query
 // reads a single table, which would make the inner "id" bind to order_items.
@@ -23,6 +31,7 @@ export class RoutesService {
         .select({
           id: r.id, code: r.code, status: r.status, routeDate: r.routeDate,
           vehicleId: v.id, vehicle: v.code, capacity: v.capacity, driverId: u.id, driver: u.name, depot: d.name, depotAr: d.nameAr,
+          depotLat: d.latitude, depotLng: d.longitude,
         })
         .from(r)
         .innerJoin(v, eq(v.id, r.vehicleId))
@@ -43,9 +52,15 @@ export class RoutesService {
         .orderBy(asc(c.area), asc(o.slot));
       return {
         date,
-        routes: routes.map((rt) => {
+        routes: routes.map(({ depotLat, depotLng, ...rt }) => {
           const own = stops.filter((s) => s.routeId === rt.id);
-          return { ...rt, load: own.reduce((n, s) => n + s.quantity, 0), stops: own };
+          return {
+            ...rt,
+            load: own.reduce((n, s) => n + s.quantity, 0),
+            km: round1(routeKm(pointOf(depotLat, depotLng), own.map(toPlan))),
+            missingLocation: own.filter((s) => s.latitude == null || s.longitude == null).length,
+            stops: own,
+          };
         }),
         unassigned,
       };
@@ -57,6 +72,7 @@ export class RoutesService {
       .select({
         id: rs.id, routeId: rs.routeId, sequence: rs.sequence, orderId: o.id, orderNumber: o.orderNumber, status: o.status, slot: o.slot,
         customerId: c.id, customerCode: c.code, customer: c.name, customerAr: c.nameAr, address: c.address, area: c.area, phone: c.phone, quantity: qtyOf,
+        latitude: c.latitude, longitude: c.longitude,
       })
       .from(rs)
       .innerJoin(o, eq(o.id, rs.orderId))
@@ -222,10 +238,13 @@ export class RoutesService {
         .from(schema.bottleMovements)
         .where(inArray(schema.bottleMovements.customerId, [...new Set(stops.map((s) => s.customerId))]))
         .groupBy(schema.bottleMovements.customerId, schema.bottleMovements.productId);
+      const stock = new Map<string, Awaited<ReturnType<RoutesService["stockLines"]>>>();
+      for (const rt of routes) stock.set(rt.id, await this.stockLines(tx, rt.id));
       return {
         date,
         routes: routes.map((rt) => ({
           ...rt,
+          stock: stock.get(rt.id)!.map((l) => ({ productId: l.productId, product: l.product, productAr: l.productAr, isReturnable: l.isReturnable, loaded: l.loaded, delivered: l.delivered, onVanFull: l.expectedFull, onVanEmpty: l.expectedEmpty })),
           stops: stops
             .filter((s) => s.routeId === rt.id)
             .map((s) => ({
@@ -238,4 +257,169 @@ export class RoutesService {
       };
     });
   }
+
+  /**
+   * Re-orders the stops that are still to be visited to shorten the drive, keeping
+   * delivery-slot order. Finished stops keep their place at the front.
+   */
+  optimise(user: AuthUser, id: string) {
+    return this.tdb.withTenant(user.tenantId, async (tx) => {
+      const { route } = await this.loadRoute(tx, id);
+      if (route.status === "completed") throw new ConflictException("Route is completed");
+      const [depot] = route.depotId ? await tx.select({ lat: d.latitude, lng: d.longitude }).from(d).where(eq(d.id, route.depotId)) : [];
+      const depotAt = pointOf(depot?.lat, depot?.lng);
+      const stops = await this.stopsFor(tx, [id]);
+      const done = stops.filter((s) => isDone(s.status));
+      const open = stops.filter((s) => !isDone(s.status));
+      // Once the van is out, plan from the last finished stop with a known location.
+      const lastDone = [...done].reverse().find((s) => s.latitude != null && s.longitude != null);
+      const from = route.status === "in_progress" && lastDone ? pointOf(lastDone.latitude, lastDone.longitude) : depotAt;
+      const plan = planRoute(from, open.map(toPlan));
+      const order = [...done.map((s) => s.orderId), ...plan.order];
+      for (const [i, orderId] of order.entries()) {
+        await tx.update(rs).set({ sequence: i + 1 }).where(and(eq(rs.routeId, id), eq(rs.orderId, orderId)));
+      }
+      const byId = new Map(stops.map((s) => [s.orderId, s]));
+      const beforeKm = round1(routeKm(depotAt, stops.map(toPlan)));
+      const afterKm = round1(routeKm(depotAt, order.map((x) => toPlan(byId.get(x)!))));
+      const missingLocation = open.filter((s) => s.latitude == null || s.longitude == null).length;
+      await audit(tx, user, "optimise", "route", id, { beforeKm, afterKm, orderIds: order });
+      return { orderIds: order, beforeKm, afterKm, missingLocation };
+    });
+  }
+
+  /** Per product: what the route's orders need, what was loaded, handed over and collected, and what should be on the van now. */
+  private async stockLines(tx: Tx, routeId: string) {
+    const moves = await tx
+      .select({
+        productId: vsm.productId,
+        loaded: sql<number>`coalesce(sum(${vsm.fullChange}) filter (where ${vsm.kind} = 'loaded'), 0)::int`,
+        delivered: sql<number>`coalesce(-sum(${vsm.fullChange}) filter (where ${vsm.kind} = 'delivered'), 0)::int`,
+        collected: sql<number>`coalesce(sum(${vsm.emptyChange}), 0)::int`,
+      })
+      .from(vsm)
+      .where(eq(vsm.routeId, routeId))
+      .groupBy(vsm.productId);
+    const ordered = await tx
+      .select({ productId: oi.productId, n: sql<number>`sum(${oi.quantity})::int` })
+      .from(rs)
+      .innerJoin(o, eq(o.id, rs.orderId))
+      .innerJoin(oi, eq(oi.orderId, o.id))
+      .where(and(eq(rs.routeId, routeId), notInArray(o.status, ["cancelled"])))
+      .groupBy(oi.productId);
+    const counts = await tx.select().from(vr).where(eq(vr.routeId, routeId));
+    const ids = [...new Set([...moves.map((m) => m.productId), ...ordered.map((x) => x.productId), ...counts.map((x) => x.productId)])];
+    if (!ids.length) return [];
+    const prods = await tx.select().from(p).where(inArray(p.id, ids)).orderBy(asc(p.sku));
+    return prods.map((prod) => {
+      const m = moves.find((x) => x.productId === prod.id);
+      const count = counts.find((x) => x.productId === prod.id);
+      const loaded = m?.loaded ?? 0;
+      const delivered = m?.delivered ?? 0;
+      const expectedFull = count ? count.expectedFull : loaded - delivered;
+      const expectedEmpty = count ? count.expectedEmpty : prod.isReturnable ? (m?.collected ?? 0) : 0;
+      const varianceFull = count ? count.countedFull - count.expectedFull : null;
+      const varianceEmpty = count ? count.countedEmpty - count.expectedEmpty : null;
+      // A missing full bottle costs its price; a missing empty costs its deposit.
+      const shortageValue = count
+        ? Math.max(0, -(varianceFull ?? 0)) * Number(prod.unitPrice) + Math.max(0, -(varianceEmpty ?? 0)) * Number(prod.depositAmount)
+        : 0;
+      return {
+        productId: prod.id, sku: prod.sku, product: prod.name, productAr: prod.nameAr, isReturnable: prod.isReturnable,
+        ordered: ordered.find((x) => x.productId === prod.id)?.n ?? 0,
+        loaded, delivered, collected: prod.isReturnable ? (m?.collected ?? 0) : 0,
+        expectedFull, expectedEmpty,
+        countedFull: count?.countedFull ?? null, countedEmpty: count?.countedEmpty ?? null,
+        varianceFull, varianceEmpty, shortageValue: shortageValue.toFixed(2),
+      };
+    });
+  }
+
+  /** Van stock for a route, with the end-of-day count once it has been done. */
+  stock(user: AuthUser, id: string) {
+    return this.tdb.withTenant(user.tenantId, async (tx) => {
+      const [route] = await tx
+        .select({ id: r.id, code: r.code, status: r.status, routeDate: r.routeDate, vehicle: v.code, capacity: v.capacity, driver: u.name, depot: d.name, depotAr: d.nameAr })
+        .from(r)
+        .innerJoin(v, eq(v.id, r.vehicleId))
+        .innerJoin(u, eq(u.id, r.driverId))
+        .leftJoin(d, eq(d.id, r.depotId))
+        .where(eq(r.id, id));
+      if (!route) throw new NotFoundException("Route not found");
+      const lines = await this.stockLines(tx, id);
+      const [rec] = await tx
+        .select({ at: vr.createdAt, note: vr.note, by: u.name })
+        .from(vr)
+        .leftJoin(u, eq(u.id, vr.recordedBy))
+        .where(eq(vr.routeId, id))
+        .limit(1);
+      const loads = await tx
+        .select({ id: vsm.id, productId: vsm.productId, full: vsm.fullChange, note: vsm.note, at: vsm.createdAt, by: u.name })
+        .from(vsm)
+        .leftJoin(u, eq(u.id, vsm.recordedBy))
+        .where(and(eq(vsm.routeId, id), eq(vsm.kind, "loaded")))
+        .orderBy(asc(vsm.createdAt));
+      return {
+        route,
+        lines,
+        loads,
+        onVan: lines.reduce((n, l) => n + l.expectedFull, 0),
+        reconciled: rec ? { at: rec.at, note: rec.note, by: rec.by, shortageValue: lines.reduce((n, l) => n + Number(l.shortageValue), 0).toFixed(2) } : null,
+      };
+    });
+  }
+
+  /** Records stock put on the van at the depot. Can be topped up until the end-of-day count. */
+  load(user: AuthUser, id: string, input: VanLoadInput) {
+    return this.tdb.withTenant(user.tenantId, async (tx) => {
+      const { route, capacity } = await this.loadRoute(tx, id);
+      if (route.status === "completed") throw new ConflictException("Route is completed; count the van instead");
+      const lines = input.lines.filter((l) => l.full > 0);
+      const ids = [...new Set(lines.map((l) => l.productId))];
+      if (ids.length !== lines.length) throw new UnprocessableEntityException("List each product once");
+      const prods = await tx.select({ id: p.id }).from(p).where(and(inArray(p.id, ids), eq(p.active, true)));
+      if (prods.length !== ids.length) throw new UnprocessableEntityException("One or more products are unavailable");
+      const [cur] = await tx.select({ n: sql<number>`coalesce(sum(${vsm.fullChange}),0)::int` }).from(vsm).where(eq(vsm.routeId, id));
+      const after = (cur?.n ?? 0) + lines.reduce((n, l) => n + l.full, 0);
+      if (after > capacity) throw new UnprocessableEntityException(`Van capacity is ${capacity}; this would put ${after} on the van`);
+      await tx.insert(vsm).values(lines.map((l) => ({ tenantId: user.tenantId, routeId: id, productId: l.productId, kind: "loaded" as const, fullChange: l.full, note: input.note, recordedBy: user.userId })));
+      await audit(tx, user, "load", "route", id, input);
+      return { onVan: after };
+    });
+  }
+
+  /** End-of-day count at the depot. Stores expected against counted per product; done once per route. */
+  reconcile(user: AuthUser, id: string, input: VanReconcileInput) {
+    return this.tdb.withTenant(user.tenantId, async (tx) => {
+      const { route } = await this.loadRoute(tx, id);
+      if (route.status !== "completed") throw new ConflictException("Finish the route before counting the van");
+      const [already] = await tx.select({ id: vr.id }).from(vr).where(eq(vr.routeId, id)).limit(1);
+      if (already) throw new ConflictException("This van has already been counted");
+      const lines = await this.stockLines(tx, id);
+      const given = new Map(input.lines.map((l) => [l.productId, l]));
+      if (given.size !== input.lines.length) throw new UnprocessableEntityException("List each product once");
+      const missing = lines.filter((l) => (l.loaded > 0 || l.collected > 0) && !given.has(l.productId));
+      if (missing.length) throw new UnprocessableEntityException(`Count every product on the van: ${missing.map((l) => l.sku).join(", ")}`);
+      const extra = [...given.keys()].filter((pid) => !lines.some((l) => l.productId === pid));
+      if (extra.length) {
+        const known = await tx.select({ id: p.id }).from(p).where(inArray(p.id, extra));
+        if (known.length !== extra.length) throw new UnprocessableEntityException("Unknown product");
+      }
+      const rows = [...given.values()].map((g) => {
+        const l = lines.find((x) => x.productId === g.productId);
+        return {
+          tenantId: user.tenantId, routeId: id, productId: g.productId,
+          expectedFull: l?.expectedFull ?? 0, expectedEmpty: l?.expectedEmpty ?? 0,
+          countedFull: g.countedFull, countedEmpty: g.countedEmpty, note: input.note, recordedBy: user.userId,
+        };
+      });
+      await tx.insert(vr).values(rows);
+      await audit(tx, user, "reconcile", "route", id, input);
+      return { ok: true };
+    });
+  }
+}
+
+function toPlan(s: { orderId: string; latitude: number | null; longitude: number | null; slot: string | null }): PlanStop {
+  return { id: s.orderId, point: pointOf(s.latitude, s.longitude), slot: s.slot };
 }

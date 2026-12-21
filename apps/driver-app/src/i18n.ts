@@ -52,6 +52,14 @@ const en = {
   submitFail: "Report not delivered",
   routeNotStarted: "Start your route before delivering.",
   location: "Location will be attached if the phone allows it.",
+  vanStock: "On the van",
+  vanFull: "Full",
+  vanEmpty: "Empties",
+  vanNotLoaded: "Load not recorded yet.",
+  addPhoto: "Take a photo",
+  photos: "Photos",
+  removePhoto: "Remove photo",
+  photoLimit: "Up to 3 photos.",
 };
 
 export type Dict = typeof en;
@@ -106,6 +114,14 @@ const ar: Dict = {
   submitFail: "الإبلاغ بعدم التوصيل",
   routeNotStarted: "ابدأ المسار قبل التوصيل.",
   location: "سيتم إرفاق الموقع إذا سمح الهاتف بذلك.",
+  vanStock: "في الشاحنة",
+  vanFull: "ممتلئة",
+  vanEmpty: "فوارغ",
+  vanNotLoaded: "لم يُسجل التحميل بعد.",
+  addPhoto: "التقاط صورة",
+  photos: "الصور",
+  removePhoto: "حذف الصورة",
+  photoLimit: "حتى 3 صور.",
 };
 
 export const dicts = { en, ar };

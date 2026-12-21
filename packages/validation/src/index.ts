@@ -41,6 +41,9 @@ export const customerCreateSchema = z.object({
   address: z.string().trim().min(1).max(500),
   area: z.string().trim().max(120).optional(),
   depotId: z.string().uuid().optional(),
+  /** Door location, used to plan routes. Set by hand or learned from the first GPS-tagged delivery. */
+  latitude: z.coerce.number().min(-90).max(90).optional(),
+  longitude: z.coerce.number().min(-180).max(180).optional(),
 });
 export type CustomerCreateInput = z.infer<typeof customerCreateSchema>;
 export const customerUpdateSchema = customerCreateSchema.partial();
@@ -163,3 +166,35 @@ export const routeOrdersSchema = z.object({ orderIds: z.array(z.string().uuid())
 export type RouteOrdersInput = z.infer<typeof routeOrdersSchema>;
 
 export const routeListQuerySchema = z.object({ date: isoDate });
+
+/** Dispatch loads the van at the depot. Counts are full units per product. */
+export const vanLoadSchema = z.object({
+  lines: z
+    .array(z.object({ productId: z.string().uuid(), full: z.coerce.number().int().min(0).max(5000) }))
+    .min(1)
+    .refine((l) => l.some((x) => x.full > 0), "Load at least one item"),
+  note: z.string().trim().max(500).optional(),
+});
+export type VanLoadInput = z.infer<typeof vanLoadSchema>;
+
+/** End-of-day count at the depot: what actually came back on the van. */
+export const vanReconcileSchema = z.object({
+  lines: z
+    .array(
+      z.object({
+        productId: z.string().uuid(),
+        countedFull: z.coerce.number().int().min(0).max(5000),
+        countedEmpty: z.coerce.number().int().min(0).max(5000),
+      }),
+    )
+    .min(1),
+  note: z.string().trim().max(500).optional(),
+});
+export type VanReconcileInput = z.infer<typeof vanReconcileSchema>;
+
+/** Metadata sent with a delivery photo (the image itself is the multipart "photo" field). */
+export const photoUploadSchema = z.object({
+  idempotencyKey: z.string().trim().min(8).max(100),
+  takenAt: z.string().datetime({ offset: true }).optional(),
+});
+export type PhotoUploadInput = z.infer<typeof photoUploadSchema>;

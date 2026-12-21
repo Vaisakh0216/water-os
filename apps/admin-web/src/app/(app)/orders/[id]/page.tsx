@@ -83,13 +83,27 @@ export default async function OrderPage({ params, searchParams }: { params: Prom
                 {p.otpVerified && <li>✓ {t.orders.otpOk}</li>}
                 {p.customerCodeScanned && <li>✓ {t.orders.qrOk}</li>}
                 {p.recipientName && <li>{p.recipientName}</li>}
-                <li className="text-mute">{new Date(p.createdAt).toLocaleString(lang === "ar" ? "ar-AE-u-nu-latn" : "en-AE", { dateStyle: "medium", timeStyle: "short" })}</li>
+                <li className="text-mute">{new Date(p.createdAt).toLocaleString(lang === "ar" ? "ar-AE-u-nu-latn" : "en-AE", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Dubai" })}</li>
                 {p.latitude && p.longitude && (
                   <li><a className="font-semibold underline" target="_blank" rel="noreferrer" href={`https://www.google.com/maps?q=${p.latitude},${p.longitude}`}>{t.orders.map}</a></li>
                 )}
               </ul>
             </section>
           ))}
+          {o.photos.length > 0 && (
+            <section className="card">
+              <h2 className="mb-3 font-bold">{t.orders.photos}</h2>
+              <div className="grid grid-cols-2 gap-2">
+                {o.photos.map((ph, i) => (
+                  <a key={ph.id} href={`/photos/${o.id}/${ph.id}`} target="_blank" rel="noreferrer" className="block overflow-hidden rounded-2xl bg-surface">
+                    {/* eslint-disable-next-line @next/next/no-img-element -- served by our own authenticated proxy */}
+                    <img src={`/photos/${o.id}/${ph.id}`} alt={`${t.orders.photo} ${i + 1}`} className="aspect-square w-full object-cover" loading="lazy" />
+                    <span className="block px-3 py-1 text-xs text-mute">{new Date(ph.takenAt ?? ph.createdAt).toLocaleString(lang === "ar" ? "ar-AE-u-nu-latn" : "en-AE", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Dubai" })}</span>
+                  </a>
+                ))}
+              </div>
+            </section>
+          )}
           {canDeliver && (
             <form action={deliverAction} className="grid gap-3 rounded-[24px] bg-sun p-5">
               <h2 className="text-lg font-bold">{t.orders.deliver}</h2>

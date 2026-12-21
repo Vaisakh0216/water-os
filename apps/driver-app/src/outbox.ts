@@ -10,7 +10,7 @@ export interface OutboxItem {
   id: string;
   orderId?: string;
   routeId?: string;
-  kind: "deliver" | "fail" | "start" | "complete";
+  kind: "deliver" | "fail" | "start" | "complete" | "photo";
   path: string;
   body?: unknown;
   createdAt: number;
@@ -57,7 +57,7 @@ export function flush(): Promise<void> {
       for (const item of await list()) {
         if (item.state !== "pending") continue;
         try {
-          await request(item.path, { method: "POST", body: item.body });
+          await request(item.path, { method: "POST", body: item.kind === "photo" ? photoForm(item.body as PhotoBody) : item.body });
           await save((await list()).filter((i) => i.id !== item.id));
         } catch (e) {
           if (!(e instanceof HttpError) || e.status === 401 || e.status === 429 || e.status >= 500) break; // try again later
@@ -70,6 +70,17 @@ export function flush(): Promise<void> {
     }
   })();
   return flushing;
+}
+
+/** A photo waiting to upload. The image is kept as a Blob in IndexedDB until it is sent. */
+export interface PhotoBody { idempotencyKey: string; takenAt: string; blob: Blob }
+
+function photoForm(b: PhotoBody) {
+  const f = new FormData();
+  f.set("idempotencyKey", b.idempotencyKey);
+  f.set("takenAt", b.takenAt);
+  f.set("photo", b.blob, "photo.jpg");
+  return f;
 }
 
 export function startAutoFlush() {

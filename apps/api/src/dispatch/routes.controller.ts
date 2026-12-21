@@ -1,6 +1,6 @@
 import { Body, Controller, Delete, Get, HttpCode, Inject, Param, ParseUUIDPipe, Post, Query } from "@nestjs/common";
-import { routeCreateSchema, routeListQuerySchema, routeOrdersSchema } from "@water-os/validation";
-import type { RouteCreateInput, RouteOrdersInput } from "@water-os/validation";
+import { routeCreateSchema, routeListQuerySchema, routeOrdersSchema, vanLoadSchema, vanReconcileSchema } from "@water-os/validation";
+import type { RouteCreateInput, RouteOrdersInput, VanLoadInput, VanReconcileInput } from "@water-os/validation";
 import type { z } from "zod";
 import { CurrentUser, Roles, type AuthUser } from "../common/auth-context.js";
 import { ZodPipe } from "../common/zod.pipe.js";
@@ -41,6 +41,35 @@ export class RoutesController {
   @Roles("manager", "dispatcher")
   reorder(@CurrentUser() user: AuthUser, @Param("id", ParseUUIDPipe) id: string, @Body(new ZodPipe(routeOrdersSchema)) body: RouteOrdersInput) {
     return this.svc.reorder(user, id, body.orderIds);
+  }
+
+  /** Re-orders open stops for the shortest drive, keeping slot order. */
+  @Post(":id/optimise")
+  @HttpCode(200)
+  @Roles("manager", "dispatcher")
+  optimise(@CurrentUser() user: AuthUser, @Param("id", ParseUUIDPipe) id: string) {
+    return this.svc.optimise(user, id);
+  }
+
+  @Get(":id/stock")
+  @Roles("manager", "dispatcher")
+  stock(@CurrentUser() user: AuthUser, @Param("id", ParseUUIDPipe) id: string) {
+    return this.svc.stock(user, id);
+  }
+
+  @Post(":id/load")
+  @HttpCode(200)
+  @Roles("manager", "dispatcher")
+  load(@CurrentUser() user: AuthUser, @Param("id", ParseUUIDPipe) id: string, @Body(new ZodPipe(vanLoadSchema)) body: VanLoadInput) {
+    return this.svc.load(user, id, body);
+  }
+
+  /** End-of-day van count at the depot. */
+  @Post(":id/reconcile")
+  @HttpCode(200)
+  @Roles("manager", "dispatcher")
+  reconcile(@CurrentUser() user: AuthUser, @Param("id", ParseUUIDPipe) id: string, @Body(new ZodPipe(vanReconcileSchema)) body: VanReconcileInput) {
+    return this.svc.reconcile(user, id, body);
   }
 
   @Post(":id/start")
