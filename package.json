@@ -2,7 +2,9 @@
   "name": "water-os",
   "private": true,
   "packageManager": "pnpm@10.28.0",
-  "engines": { "node": ">=22" },
+  "engines": {
+    "node": ">=22"
+  },
   "scripts": {
     "build": "turbo run build",
     "dev": "turbo run dev --parallel",
@@ -11,7 +13,8 @@
     "test": "turbo run test",
     "db:migrate": "pnpm --filter @water-os/db migrate",
     "db:seed": "pnpm --filter @water-os/db seed",
-    "db:generate": "pnpm --filter @water-os/db generate"
+    "db:generate": "pnpm --filter @water-os/db generate",
+    "db:seed:history": "pnpm --filter @water-os/db seed:history"
   },
   "devDependencies": {
     "turbo": "2.11.17",

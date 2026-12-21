@@ -51,6 +51,7 @@ pnpm install
 pnpm build
 pnpm db:migrate
 pnpm db:seed                  # two sample companies
+pnpm db:seed:history          # optional: 90 days of past orders so the dashboard charts have data
 pnpm dev                      # API :4000, admin web :3000, driver app :5173, customer app :5174
 ```
 

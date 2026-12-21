@@ -264,3 +264,14 @@ export const planUpdateSchema = z.object({
 export type PlanUpdateInput = z.infer<typeof planUpdateSchema>;
 
 export const DELIVERY_SLOTS = ["8-10", "10-12", "12-14", "14-16", "16-18"] as const;
+
+/** Analytics periods offered on the admin dashboard, in days ending today (UAE time). */
+export const ANALYTICS_PERIODS = [7, 30, 90] as const;
+export const analyticsQuerySchema = z.object({
+  days: z.coerce
+    .number()
+    .int()
+    .refine((n) => (ANALYTICS_PERIODS as readonly number[]).includes(n), "Use 7, 30 or 90")
+    .default(30),
+});
+export type AnalyticsQuery = z.infer<typeof analyticsQuerySchema>;
