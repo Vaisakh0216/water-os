@@ -15,6 +15,20 @@
       "when": 1797846194496,
       "tag": "0001_tenant_rls",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1797847244766,
+      "tag": "0002_dispatch",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1797847245462,
+      "tag": "0003_dispatch_rls",
+      "breakpoints": true
     }
   ]
 }

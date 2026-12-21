@@ -30,7 +30,7 @@ export default async function OrderPage({ params, searchParams }: { params: Prom
 
   return (
     <>
-      <Link href="/orders" className="text-sm font-semibold text-mute">← {t.common.back}</Link>
+      <Link href="/orders" className="text-sm font-semibold text-mute"><span className="inline-block rtl:rotate-180">←</span> {t.common.back}</Link>
       <PageTitle action={<StatusTag status={o.status} label={t.statuses[o.status]} />}>{o.orderNumber}</PageTitle>
       <p className="-mt-3 text-mute">
         <Link href={`/customers/${o.customer.id}`} className="font-semibold text-ink hover:underline">{pick(lang, o.customer.name, o.customer.nameAr)}</Link>

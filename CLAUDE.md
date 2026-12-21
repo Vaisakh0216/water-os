@@ -5,12 +5,16 @@ Multi-tenant SaaS for UAE water distribution companies. pnpm + Turborepo monorep
 ## Layout
 - `apps/api` NestJS 12 (ESM). Modules per domain under `src/`. All tenant data access goes through `TenantDb.withTenant(tenantId, tx => ...)`.
 - `apps/admin-web` Next.js 16 App Router. Server components call the API through `src/lib/api.ts`; mutations are server actions. All UI text lives in `src/lib/i18n.ts` (English and Arabic, Arabic is RTL).
+- `apps/driver-app` Vite + React mobile web app for drivers. Calls the API directly from the browser. Every driver action goes through `src/outbox.ts` (IndexedDB queue with idempotency keys) so it works offline; UI text in `src/i18n.ts`.
 - `packages/validation` zod schemas shared by API and web. Change request shapes here first.
 - `packages/db` Drizzle schema, migrations, seed.
 
 ## Rules
 - Tenant isolation is enforced by Postgres row-level security (`packages/db/migrations/0001_tenant_rls.sql`). Every new tenant table needs `tenant_id`, an RLS policy and grants for `water_app`. Never take a tenant id from the request body.
 - The bottle ledger (`bottle_movements`) and `audit_log` are append-only. Corrections are new rows.
+- Driver endpoints must never return `orders.delivery_otp`; drivers get the code from the customer.
+- Drivers may only act on orders on their own route after it has started (`OrdersService.assertDriverOwns`).
+- In Drizzle raw SQL subqueries, write table-qualified column names: Drizzle drops table prefixes when a query reads a single table.
 - Nest providers use explicit `@Inject(...)` so DI does not depend on decorator metadata.
 - Imports in ESM packages use `.js` extensions.
 - Add every user-facing string to both `en` and `ar` in `i18n.ts`.

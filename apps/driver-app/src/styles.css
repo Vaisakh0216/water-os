@@ -1,0 +1,39 @@
+@import "tailwindcss";
+
+@theme {
+  --color-page: #bfd7e9;
+  --color-surface: #f9fcfe;
+  --color-tint: #eaf2f9;
+  --color-chip: #e3ecf4;
+  --color-rule: #d6e4ef;
+  --color-ink: #111111;
+  --color-mute: #6b7680;
+  --color-sun: #fae37f;
+  --color-sun-deep: #f2d24a;
+  --color-ok: #16996f;
+  --color-ok-soft: #ddf3ea;
+  --color-bad: #e5533a;
+  --color-bad-soft: #fde6e0;
+  --font-sans: Montserrat, "IBM Plex Sans Arabic", system-ui, sans-serif;
+}
+
+:root { color-scheme: light; }
+html[dir="rtl"] body { font-family: "IBM Plex Sans Arabic", Montserrat, system-ui, sans-serif; }
+body { background: var(--color-surface); color: var(--color-ink); -webkit-tap-highlight-color: transparent; }
+:focus-visible { outline: 3px solid var(--color-ink); outline-offset: 2px; }
+
+@utility btn {
+  @apply inline-flex min-h-12 items-center justify-center gap-2 rounded-2xl bg-chip px-5 font-semibold;
+}
+@utility btn-primary {
+  @apply btn min-h-14 bg-sun text-lg font-bold shadow-[0_4px_0_var(--color-sun-deep)] disabled:opacity-50;
+}
+@utility field {
+  @apply min-h-12 w-full rounded-2xl border-0 bg-tint px-4 text-base outline-none focus-visible:ring-2 focus-visible:ring-ink;
+}
+@utility label {
+  @apply mb-1 block text-xs font-semibold text-mute;
+}
+@utility card {
+  @apply rounded-3xl bg-tint p-4;
+}

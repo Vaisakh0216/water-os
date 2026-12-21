@@ -2,7 +2,7 @@ import { sql } from "drizzle-orm";
 import {
   boolean, date, index, integer, numeric, pgEnum, pgTable, text, timestamp, uniqueIndex, uuid,
 } from "drizzle-orm/pg-core";
-import { CUSTOMER_TYPES, MOVEMENT_TYPES, ORDER_CHANNELS, ORDER_STATUSES, ROLES } from "@water-os/validation";
+import { CUSTOMER_TYPES, FAILURE_REASONS, MOVEMENT_TYPES, ORDER_CHANNELS, ORDER_STATUSES, ROLES, ROUTE_STATUSES } from "@water-os/validation";
 
 /*
  * Every table except `tenants` carries tenant_id. Row-level security policies
@@ -15,6 +15,9 @@ export const customerTypeEnum = pgEnum("customer_type", CUSTOMER_TYPES);
 export const orderChannelEnum = pgEnum("order_channel", ORDER_CHANNELS);
 export const orderStatusEnum = pgEnum("order_status", ORDER_STATUSES);
 export const movementTypeEnum = pgEnum("bottle_movement_type", MOVEMENT_TYPES);
+export const routeStatusEnum = pgEnum("route_status", ROUTE_STATUSES);
+export const failureReasonEnum = pgEnum("failure_reason", FAILURE_REASONS);
+export const deliveryOutcomeEnum = pgEnum("delivery_outcome", ["delivered", "failed"]);
 
 const id = () => uuid("id").primaryKey().default(sql`gen_random_uuid()`);
 const tenantId = () => uuid("tenant_id").notNull().references(() => tenants.id, { onDelete: "cascade" });
@@ -113,6 +116,8 @@ export const orders = pgTable(
     notes: text("notes"),
     totalAmount: numeric("total_amount", { precision: 12, scale: 2 }).notNull(),
     statusReason: text("status_reason"),
+    /** 4-digit code sent to the customer; the driver enters it at the door. Never sent to driver endpoints. */
+    deliveryOtp: text("delivery_otp").notNull().default(sql`lpad((floor(random() * 10000))::int::text, 4, '0')`),
     deliveredAt: timestamp("delivered_at", { withTimezone: true }),
     createdBy: uuid("created_by").references(() => users.id),
     createdAt: createdAt(),
@@ -178,4 +183,84 @@ export const auditLog = pgTable(
     createdAt: createdAt(),
   },
   (t) => [index("audit_log_tenant_entity_idx").on(t.tenantId, t.entity, t.entityId)],
+);
+
+export const vehicles = pgTable(
+  "vehicles",
+  {
+    id: id(),
+    tenantId: tenantId(),
+    code: text("code").notNull(),
+    plate: text("plate"),
+    depotId: uuid("depot_id").references(() => depots.id, { onDelete: "set null" }),
+    /** Bottles/cartons the van can carry. */
+    capacity: integer("capacity").notNull(),
+    active: boolean("active").notNull().default(true),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex("vehicles_tenant_code_uq").on(t.tenantId, t.code)],
+);
+
+export const deliveryRoutes = pgTable(
+  "delivery_routes",
+  {
+    id: id(),
+    tenantId: tenantId(),
+    code: text("code").notNull(),
+    routeDate: date("route_date").notNull(),
+    depotId: uuid("depot_id").references(() => depots.id, { onDelete: "set null" }),
+    vehicleId: uuid("vehicle_id").notNull().references(() => vehicles.id),
+    driverId: uuid("driver_id").notNull().references(() => users.id),
+    status: routeStatusEnum("status").notNull().default("planned"),
+    startedAt: timestamp("started_at", { withTimezone: true }),
+    completedAt: timestamp("completed_at", { withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    uniqueIndex("delivery_routes_tenant_code_date_uq").on(t.tenantId, t.code, t.routeDate),
+    index("delivery_routes_tenant_date_idx").on(t.tenantId, t.routeDate),
+    index("delivery_routes_driver_date_idx").on(t.tenantId, t.driverId, t.routeDate),
+  ],
+);
+
+export const routeStops = pgTable(
+  "route_stops",
+  {
+    id: id(),
+    tenantId: tenantId(),
+    routeId: uuid("route_id").notNull().references(() => deliveryRoutes.id, { onDelete: "cascade" }),
+    orderId: uuid("order_id").notNull().references(() => orders.id),
+    sequence: integer("sequence").notNull(),
+  },
+  (t) => [
+    uniqueIndex("route_stops_tenant_order_uq").on(t.tenantId, t.orderId),
+    index("route_stops_route_idx").on(t.routeId, t.sequence),
+  ],
+);
+
+/** Append-only record of what happened at the door, for disputes. */
+export const deliveryProofs = pgTable(
+  "delivery_proofs",
+  {
+    id: id(),
+    tenantId: tenantId(),
+    orderId: uuid("order_id").notNull().references(() => orders.id),
+    outcome: deliveryOutcomeEnum("outcome").notNull(),
+    failureReason: failureReasonEnum("failure_reason"),
+    note: text("note"),
+    otpVerified: boolean("otp_verified").notNull().default(false),
+    customerCodeScanned: boolean("customer_code_scanned").notNull().default(false),
+    recipientName: text("recipient_name"),
+    latitude: numeric("latitude", { precision: 9, scale: 6 }),
+    longitude: numeric("longitude", { precision: 9, scale: 6 }),
+    accuracyM: numeric("accuracy_m", { precision: 10, scale: 1 }),
+    capturedAt: timestamp("captured_at", { withTimezone: true }),
+    idempotencyKey: text("idempotency_key").notNull(),
+    recordedBy: uuid("recorded_by").references(() => users.id),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    uniqueIndex("delivery_proofs_tenant_idem_uq").on(t.tenantId, t.idempotencyKey),
+    index("delivery_proofs_order_idx").on(t.orderId),
+  ],
 );

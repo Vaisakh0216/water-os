@@ -85,8 +85,27 @@ export const orderStatusSchema = z.object({
   reason: z.string().trim().max(500).optional(),
 });
 
+export const ROUTE_STATUSES = ["planned", "in_progress", "completed"] as const;
+export type RouteStatus = (typeof ROUTE_STATUSES)[number];
+
+export const FAILURE_REASONS = ["customer_absent", "wrong_address", "refused", "no_access", "other"] as const;
+export type FailureReason = (typeof FAILURE_REASONS)[number];
+
+/** What the driver's phone captured at the door. Everything is optional so a delivery is never blocked by a missing sensor. */
+export const proofSchema = z.object({
+  otp: z.string().trim().regex(/^\d{4}$/, "Enter the 4-digit code").optional(),
+  customerCodeScanned: z.boolean().default(false),
+  recipientName: z.string().trim().max(120).optional(),
+  latitude: z.coerce.number().min(-90).max(90).optional(),
+  longitude: z.coerce.number().min(-180).max(180).optional(),
+  accuracyM: z.coerce.number().min(0).max(100000).optional(),
+  capturedAt: z.string().datetime({ offset: true }).optional(),
+});
+export type ProofInput = z.infer<typeof proofSchema>;
+
 /** Driver confirms a delivery: full bottles handed over and empties collected, per product. */
 export const orderDeliverSchema = z.object({
+  proof: proofSchema.optional(),
   idempotencyKey: z.string().trim().min(8).max(100),
   lines: z
     .array(
@@ -114,3 +133,33 @@ export type BottleAdjustmentInput = z.infer<typeof bottleAdjustmentSchema>;
 export const movementListQuerySchema = paginationSchema.extend({
   customerId: z.string().uuid().optional(),
 });
+
+export const orderFailSchema = z.object({
+  idempotencyKey: z.string().trim().min(8).max(100),
+  reason: z.enum(FAILURE_REASONS),
+  note: z.string().trim().max(500).optional(),
+  proof: proofSchema.optional(),
+});
+export type OrderFailInput = z.infer<typeof orderFailSchema>;
+
+export const vehicleCreateSchema = z.object({
+  code: z.string().trim().min(1).max(40),
+  plate: z.string().trim().max(40).optional(),
+  depotId: z.string().uuid().optional(),
+  capacity: z.coerce.number().int().min(1).max(5000),
+});
+export type VehicleCreateInput = z.infer<typeof vehicleCreateSchema>;
+
+export const routeCreateSchema = z.object({
+  routeDate: isoDate,
+  code: z.string().trim().min(1).max(40),
+  vehicleId: z.string().uuid(),
+  driverId: z.string().uuid(),
+  depotId: z.string().uuid().optional(),
+});
+export type RouteCreateInput = z.infer<typeof routeCreateSchema>;
+
+export const routeOrdersSchema = z.object({ orderIds: z.array(z.string().uuid()).min(1).max(500) });
+export type RouteOrdersInput = z.infer<typeof routeOrdersSchema>;
+
+export const routeListQuerySchema = z.object({ date: isoDate });

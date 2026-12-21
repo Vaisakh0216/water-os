@@ -12,6 +12,7 @@ const ICONS = {
   customers: "M16 11a4 4 0 1 0-8 0 4 4 0 0 0 8 0zM4 21a8 8 0 0 1 16 0",
   orders: "M4 4h16v4H4zm0 6h16v10H4zm4 3v2h8v-2z",
   bottles: "M9 2h6v3l2 3v13a1 1 0 0 1-1 1H8a1 1 0 0 1-1-1V8l2-3zm0 10h6",
+  dispatch: "M3 6h11v9H3zm11 3h4l3 3v3h-7zM7 18a2 2 0 1 0 0-.1zm11 0a2 2 0 1 0 0-.1z",
 };
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
@@ -21,6 +22,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     { href: "/", label: t.nav.overview, icon: ICONS.overview },
     { href: "/customers", label: t.nav.customers, icon: ICONS.customers },
     { href: "/orders", label: t.nav.orders, icon: ICONS.orders },
+    { href: "/dispatch", label: t.nav.dispatch, icon: ICONS.dispatch },
     { href: "/bottles", label: t.nav.bottles, icon: ICONS.bottles },
   ];
   const initials = me.user.name.split(" ").map((w) => w[0]).slice(0, 2).join("");

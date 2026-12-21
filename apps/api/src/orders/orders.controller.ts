@@ -1,6 +1,6 @@
 import { Body, Controller, Get, HttpCode, Inject, Param, ParseUUIDPipe, Post, Query } from "@nestjs/common";
-import { orderCreateSchema, orderDeliverSchema, orderListQuerySchema, orderStatusSchema } from "@water-os/validation";
-import type { OrderCreateInput, OrderDeliverInput } from "@water-os/validation";
+import { orderCreateSchema, orderDeliverSchema, orderFailSchema, orderListQuerySchema, orderStatusSchema } from "@water-os/validation";
+import type { OrderCreateInput, OrderDeliverInput, OrderFailInput } from "@water-os/validation";
 import type { z } from "zod";
 import { CurrentUser, Roles, type AuthUser } from "../common/auth-context.js";
 import { ZodPipe } from "../common/zod.pipe.js";
@@ -28,7 +28,7 @@ export class OrdersController {
 
   @Post(":id/status")
   @HttpCode(200)
-  @Roles("manager", "dispatcher", "driver")
+  @Roles("manager", "dispatcher")
   status(@CurrentUser() user: AuthUser, @Param("id", ParseUUIDPipe) id: string, @Body(new ZodPipe(orderStatusSchema)) body: z.infer<typeof orderStatusSchema>) {
     return this.svc.setStatus(user, id, body.status, body.reason);
   }
@@ -38,5 +38,12 @@ export class OrdersController {
   @Roles("manager", "dispatcher", "driver")
   deliver(@CurrentUser() user: AuthUser, @Param("id", ParseUUIDPipe) id: string, @Body(new ZodPipe(orderDeliverSchema)) body: OrderDeliverInput) {
     return this.svc.deliver(user, id, body);
+  }
+
+  @Post(":id/fail")
+  @HttpCode(200)
+  @Roles("manager", "dispatcher", "driver")
+  fail(@CurrentUser() user: AuthUser, @Param("id", ParseUUIDPipe) id: string, @Body(new ZodPipe(orderFailSchema)) body: OrderFailInput) {
+    return this.svc.fail(user, id, body);
   }
 }
