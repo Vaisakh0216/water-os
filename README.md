@@ -10,6 +10,9 @@ This is the development foundation. It includes:
 - **Admin web app** (Next.js) with an overview, customers, orders, dispatch, delivery recording and the bottle ledger. English by default, with a switch to Arabic (right to left).
 - **Dispatch.** Vans, daily routes per driver, assigning orders with van capacity checks, stop order, and starting a route. Each customer page has a door QR code to print.
 - **Driver app** (mobile web app, installable). Today's route and stops, call and navigate, full bottles out and empties in, customer QR check, the customer's 4-digit delivery code, GPS location, and "couldn't deliver" with a reason. Works offline: actions are saved on the phone and sync when the connection returns, without double-recording.
+- **Van stock.** Dispatch records what goes on the van (pre-filled from the route's orders). Each delivery takes full bottles off and puts empties on. At the end of the day the depot counts the van once, and any shortage is shown with its value.
+- **Delivery photos.** Drivers can attach up to 3 photos to a delivery or a failed stop, even offline. Photos are stored through a storage interface (local disk for now, set `STORAGE_DIR`) and shown on the order page.
+- **Best stop order.** One click re-orders a route's open stops by delivery slot, then shortest drive from the depot. Customer map locations can be typed in, and are learned automatically from the first precise GPS fix at the door.
 
 ## Stack
 

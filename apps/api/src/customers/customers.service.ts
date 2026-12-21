@@ -1,4 +1,4 @@
-import { Inject, Injectable, NotFoundException } from "@nestjs/common";
+import { Inject, Injectable, NotFoundException, UnprocessableEntityException } from "@nestjs/common";
 import { and, desc, eq, ilike, or, sql, type SQL } from "drizzle-orm";
 import { schema } from "@water-os/db";
 import type { CustomerCreateInput, CustomerType, CustomerUpdateInput } from "@water-os/validation";
@@ -68,6 +68,7 @@ export class CustomersService {
   }
 
   create(user: AuthUser, input: CustomerCreateInput) {
+    bothOrNeither(input);
     return this.tdb.withTenant(user.tenantId, async (tx) => {
       const [count] = await tx.select({ n: sql<number>`count(*)::int` }).from(c);
       const [row] = await tx
@@ -80,11 +81,18 @@ export class CustomersService {
   }
 
   update(user: AuthUser, id: string, input: CustomerUpdateInput) {
+    bothOrNeither(input);
     return this.tdb.withTenant(user.tenantId, async (tx) => {
       const [row] = await tx.update(c).set(input).where(eq(c.id, id)).returning();
       if (!row) throw new NotFoundException("Customer not found");
       await audit(tx, user, "update", "customer", id, input);
       return row;
     });
+  }
+}
+
+function bothOrNeither(input: { latitude?: number; longitude?: number }) {
+  if ((input.latitude === undefined) !== (input.longitude === undefined)) {
+    throw new UnprocessableEntityException("Enter both latitude and longitude, or neither");
   }
 }

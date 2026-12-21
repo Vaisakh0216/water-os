@@ -149,11 +149,36 @@ async function seedDispatch(db: Database, slug: string) {
   console.log(`Seeded dispatch for ${slug}`);
 }
 
+/** Map positions for the sample depots and customers, so route planning has something to work with. Fills only missing values. */
+const DEPOT_AT: Record<string, [number, number]> = {
+  DXB: [25.139, 55.228], AUH: [24.35, 54.5], SHJ: [25.308, 55.42], AAN: [24.2075, 55.7447], RAK: [25.7895, 55.9432],
+};
+const CUSTOMER_AT: Record<string, [number, number]> = {
+  "Fatima Al Mansoori": [25.106, 55.2], "Emirates Business Tower": [25.224, 55.283], "Corniche Grand Hotel": [24.476, 54.333],
+  "Rahul Menon": [25.07, 55.144], "Desert Rose School": [25.298, 55.373], "Khalid Al Suwaidi": [24.421, 54.577], "Noura Al Shamsi": [25.8, 55.976],
+};
+
+async function seedLocations(db: Database, slug: string) {
+  await db.transaction(async (tx: Tx) => {
+    const [tenant] = await tx.select().from(s.tenants).where(sql`${s.tenants.slug} = ${slug}`);
+    if (!tenant) return;
+    await tx.execute(sql`select set_config('app.tenant_id', ${tenant.id}, true)`);
+    for (const [code, [lat, lng]] of Object.entries(DEPOT_AT)) {
+      await tx.update(s.depots).set({ latitude: lat, longitude: lng }).where(sql`${s.depots.tenantId} = ${tenant.id} and ${s.depots.code} = ${code} and ${s.depots.latitude} is null`);
+    }
+    for (const [name, [lat, lng]] of Object.entries(CUSTOMER_AT)) {
+      await tx.update(s.customers).set({ latitude: lat, longitude: lng }).where(sql`${s.customers.tenantId} = ${tenant.id} and ${s.customers.name} = ${name} and ${s.customers.latitude} is null`);
+    }
+  });
+}
+
 const pool = createPool(url, 1);
 const db = createDb(pool);
 await seedTenant(db, "saraab", "Saraab Water Co.", "شركة سراب للمياه", "large");
 await seedTenant(db, "nahr", "Nahr Springs", "ينابيع نهر", "small");
 await seedDispatch(db, "saraab");
 await seedDispatch(db, "nahr");
+await seedLocations(db, "saraab");
+await seedLocations(db, "nahr");
 await pool.end();
 console.log(`Done. Log in with owner@saraab.test / ${DEMO_PASSWORD}`);

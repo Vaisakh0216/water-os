@@ -14,7 +14,7 @@ export default async function BottlesPage() {
     api<Page<Balance>>("/bottles/balances?pageSize=20"),
     api<Page<Movement>>("/bottles/movements?pageSize=20"),
   ]);
-  const dt = (s: string) => new Date(s).toLocaleString(lang === "ar" ? "ar-AE-u-nu-latn" : "en-AE", { dateStyle: "medium", timeStyle: "short" });
+  const dt = (s: string) => new Date(s).toLocaleString(lang === "ar" ? "ar-AE-u-nu-latn" : "en-AE", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Dubai" });
   return (
     <>
       <PageTitle>{t.nav.bottles}</PageTitle>

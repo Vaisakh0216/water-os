@@ -51,3 +51,42 @@ export async function startRouteAction(fd: FormData) {
   const date = String(fd.get("date"));
   await run(date, () => api(`/routes/${fd.get("routeId")}/start`, { method: "POST" }));
 }
+
+export async function optimiseAction(fd: FormData) {
+  const date = String(fd.get("date"));
+  let res: { beforeKm: number; afterKm: number; missingLocation: number };
+  try {
+    res = await api(`/routes/${fd.get("routeId")}/optimise`, { method: "POST" });
+  } catch (e) {
+    redirect(back(date, `&error=${encodeURIComponent(errorMessage(e))}`));
+  }
+  revalidatePath("/dispatch");
+  redirect(back(date, `&optimised=${encodeURIComponent([fd.get("code"), res.beforeKm, res.afterKm, res.missingLocation].join("|"))}`));
+}
+
+/** Van stock page actions: they return to /dispatch/<routeId>. */
+async function onRoute(routeId: string, fn: () => Promise<unknown>) {
+  try {
+    await fn();
+  } catch (e) {
+    redirect(`/dispatch/${routeId}?error=${encodeURIComponent(errorMessage(e))}`);
+  }
+  revalidatePath(`/dispatch/${routeId}`);
+  redirect(`/dispatch/${routeId}`);
+}
+
+const int = (v: FormDataEntryValue | null) => (v === null || String(v).trim() === "" ? 0 : Number(v));
+
+export async function loadVanAction(fd: FormData) {
+  const routeId = String(fd.get("routeId"));
+  const lines = fd.getAll("productId").map((id) => ({ productId: String(id), full: int(fd.get(`full:${id}`)) }));
+  const note = String(fd.get("note") ?? "").trim() || undefined;
+  await onRoute(routeId, () => api(`/routes/${routeId}/load`, { method: "POST", json: { lines, note } }));
+}
+
+export async function reconcileAction(fd: FormData) {
+  const routeId = String(fd.get("routeId"));
+  const lines = fd.getAll("productId").map((id) => ({ productId: String(id), countedFull: int(fd.get(`full:${id}`)), countedEmpty: int(fd.get(`empty:${id}`)) }));
+  const note = String(fd.get("note") ?? "").trim() || undefined;
+  await onRoute(routeId, () => api(`/routes/${routeId}/reconcile`, { method: "POST", json: { lines, note } }));
+}

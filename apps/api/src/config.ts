@@ -5,6 +5,8 @@ const envSchema = z.object({
   JWT_SECRET: z.string().min(16, "JWT_SECRET must be at least 16 characters"),
   JWT_EXPIRES_IN_SECONDS: z.coerce.number().int().positive().default(60 * 60 * 12),
   API_PORT: z.coerce.number().int().positive().default(4000),
+  /** Folder for uploaded files such as delivery photos (local-disk storage). */
+  STORAGE_DIR: z.string().default(".data/uploads"),
   CORS_ORIGINS: z.string().default("http://localhost:3000,http://localhost:5173"),
 });
 

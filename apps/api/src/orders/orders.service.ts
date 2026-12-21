@@ -1,13 +1,22 @@
 import { ConflictException, ForbiddenException, Inject, Injectable, NotFoundException, UnprocessableEntityException } from "@nestjs/common";
 import { and, desc, eq, inArray, sql, type SQL } from "drizzle-orm";
 import { schema } from "@water-os/db";
-import type { OrderCreateInput, OrderDeliverInput, OrderFailInput, OrderStatus, ProofInput } from "@water-os/validation";
+import type { OrderCreateInput, OrderDeliverInput, OrderFailInput, OrderStatus, PhotoUploadInput, ProofInput } from "@water-os/validation";
 import { audit } from "../common/audit.js";
 import type { AuthUser } from "../common/auth-context.js";
 import { offset } from "../common/pagination.js";
 import { TenantDb, type Tx } from "../db/db.module.js";
+import { FILE_STORAGE, sniffImage, type FileStorage } from "../storage/storage.js";
 
-const { orders: o, orderItems: oi, customers: c, products: p, bottleMovements: bm, tenants: t, deliveryProofs: dp, routeStops: rs, deliveryRoutes: r } = schema;
+const {
+  orders: o, orderItems: oi, customers: c, products: p, bottleMovements: bm, tenants: t, deliveryProofs: dp, routeStops: rs, deliveryRoutes: r,
+  vanStockMovements: vsm, deliveryPhotos: ph,
+} = schema;
+
+/** GPS fixes at least this precise are good enough to remember as the customer's door location. */
+const LEARN_LOCATION_ACCURACY_M = 50;
+export const MAX_PHOTO_BYTES = 5 * 1024 * 1024;
+const MAX_PHOTOS_PER_ORDER = 5;
 
 /** Which status changes are allowed by hand. Delivery has its own endpoint. */
 const TRANSITIONS: Record<OrderStatus, OrderStatus[]> = {
@@ -23,7 +32,10 @@ const money = (n: number) => n.toFixed(2);
 
 @Injectable()
 export class OrdersService {
-  constructor(@Inject(TenantDb) private readonly tdb: TenantDb) {}
+  constructor(
+    @Inject(TenantDb) private readonly tdb: TenantDb,
+    @Inject(FILE_STORAGE) private readonly files: FileStorage,
+  ) {}
 
   list(user: AuthUser, q: { page: number; pageSize: number; status?: OrderStatus; deliveryDate?: string; customerId?: string }) {
     return this.tdb.withTenant(user.tenantId, async (tx) => {
@@ -73,13 +85,18 @@ export class OrdersService {
       .select({ id: dp.id, outcome: dp.outcome, failureReason: dp.failureReason, note: dp.note, otpVerified: dp.otpVerified, customerCodeScanned: dp.customerCodeScanned, recipientName: dp.recipientName, latitude: dp.latitude, longitude: dp.longitude, capturedAt: dp.capturedAt, createdAt: dp.createdAt })
       .from(dp)
       .where(eq(dp.orderId, id));
+    const photos = await tx
+      .select({ id: ph.id, contentType: ph.contentType, sizeBytes: ph.sizeBytes, takenAt: ph.takenAt, createdAt: ph.createdAt })
+      .from(ph)
+      .where(eq(ph.orderId, id))
+      .orderBy(ph.createdAt);
     const { deliveryOtp, ...rest } = order.order;
     // Drivers must get the code from the customer, so it never reaches the driver app.
-    return { ...rest, deliveryOtp: user?.role === "driver" ? undefined : deliveryOtp, customer: order.customer, items, movements, proofs };
+    return { ...rest, deliveryOtp: user?.role === "driver" ? undefined : deliveryOtp, customer: order.customer, items, movements, proofs, photos };
   }
 
   /** Drivers may only act on orders that are on their own route once it has started. */
-  private async assertDriverOwns(tx: Tx, user: AuthUser, orderId: string) {
+  private async assertDriverOwns(tx: Tx, user: AuthUser, orderId: string, opts: { allowCompleted?: boolean } = {}) {
     if (user.role !== "driver") return;
     const [row] = await tx
       .select({ status: r.status })
@@ -87,6 +104,7 @@ export class OrdersService {
       .innerJoin(r, eq(r.id, rs.routeId))
       .where(and(eq(rs.orderId, orderId), eq(r.driverId, user.userId)));
     if (!row) throw new ForbiddenException("This order is not on your route");
+    if (row.status === "completed" && opts.allowCompleted) return;
     if (row.status !== "in_progress") throw new ConflictException("Start your route first");
   }
 
@@ -214,6 +232,8 @@ export class OrdersService {
       }
       await this.writeProof(tx, user, id, order.deliveryOtp, input.idempotencyKey, "delivered", input.proof, { note: input.note });
       if (rows.length) await tx.insert(bm).values(rows);
+      await this.takeFromVan(tx, user, id, input.lines.map((l) => ({ ...l, collectedEmpty: byId.get(l.productId)!.isReturnable ? l.collectedEmpty : 0 })));
+      await this.learnLocation(tx, user, order.customerId, input.proof);
       await tx.update(o).set({ status: "delivered", deliveredAt: new Date(), statusReason: null }).where(eq(o.id, id));
       await audit(tx, user, "deliver", "order", id, { ...input, proof: input.proof ? { ...input.proof, otp: input.proof.otp ? "****" : undefined } : undefined });
       return this.load(tx, id, user);
@@ -236,6 +256,77 @@ export class OrdersService {
       await tx.update(o).set({ status: "failed", statusReason: input.note ? `${input.reason}: ${input.note}` : input.reason }).where(eq(o.id, id));
       await audit(tx, user, "fail", "order", id, { reason: input.reason, note: input.note });
       return this.load(tx, id, user);
+    });
+  }
+
+  /** A delivery from a van on the road takes full bottles off it and puts empties on it. */
+  private async takeFromVan(tx: Tx, user: AuthUser, orderId: string, lines: { productId: string; deliveredFull: number; collectedEmpty: number }[]) {
+    const [stop] = await tx
+      .select({ routeId: r.id })
+      .from(rs)
+      .innerJoin(r, eq(r.id, rs.routeId))
+      .where(and(eq(rs.orderId, orderId), eq(r.status, "in_progress")));
+    if (!stop) return;
+    const rows = lines
+      .filter((l) => l.deliveredFull > 0 || l.collectedEmpty > 0)
+      .map((l) => ({
+        tenantId: user.tenantId, routeId: stop.routeId, productId: l.productId, orderId, kind: "delivered" as const,
+        fullChange: -l.deliveredFull, emptyChange: l.collectedEmpty, recordedBy: user.userId,
+      }));
+    if (rows.length) await tx.insert(vsm).values(rows);
+  }
+
+  /** Remembers where the customer is from the first precise GPS fix at their door, for route planning. */
+  private async learnLocation(tx: Tx, user: AuthUser, customerId: string, proof: ProofInput | undefined) {
+    if (proof?.latitude == null || proof.longitude == null || proof.accuracyM == null || proof.accuracyM > LEARN_LOCATION_ACCURACY_M) return;
+    const updated = await tx
+      .update(c)
+      .set({ latitude: proof.latitude, longitude: proof.longitude })
+      .where(and(eq(c.id, customerId), sql`${c.latitude} is null`))
+      .returning({ id: c.id });
+    if (updated.length) await audit(tx, user, "learn_location", "customer", customerId, { latitude: proof.latitude, longitude: proof.longitude, accuracyM: proof.accuracyM });
+  }
+
+  /**
+   * Stores a photo taken at the door. Retrying with the same idempotency key
+   * returns the photo already stored. Drivers may add photos to their own stops,
+   * also just after finishing the route, because photos sync after the delivery.
+   */
+  addPhoto(user: AuthUser, id: string, input: PhotoUploadInput, data: Buffer) {
+    return this.tdb.withTenant(user.tenantId, async (tx) => {
+      const [order] = await tx.select({ id: o.id }).from(o).where(eq(o.id, id)).for("update");
+      if (!order) throw new NotFoundException("Order not found");
+      const [already] = await tx.select().from(ph).where(eq(ph.idempotencyKey, input.idempotencyKey));
+      if (already) {
+        if (already.orderId !== id) throw new ConflictException("Idempotency key was used for another order");
+        return { id: already.id };
+      }
+      await this.assertDriverOwns(tx, user, id, { allowCompleted: true });
+      const kind = sniffImage(data);
+      if (!kind) throw new UnprocessableEntityException("Send a JPEG, PNG or WebP image");
+      if (data.length > MAX_PHOTO_BYTES) throw new UnprocessableEntityException("Photo is larger than 5 MB");
+      const [count] = await tx.select({ n: sql<number>`count(*)::int` }).from(ph).where(eq(ph.orderId, id));
+      if ((count?.n ?? 0) >= MAX_PHOTOS_PER_ORDER) throw new UnprocessableEntityException(`An order can have at most ${MAX_PHOTOS_PER_ORDER} photos`);
+      const photoId = crypto.randomUUID();
+      const key = `${user.tenantId}/orders/${id}/${photoId}.${kind.ext}`;
+      // File first: if the database write then fails, an unused file is left behind, which is harmless.
+      await this.files.put(key, data, kind.contentType);
+      await tx.insert(ph).values({
+        id: photoId, tenantId: user.tenantId, orderId: id, storageKey: key, contentType: kind.contentType, sizeBytes: data.length,
+        takenAt: input.takenAt ? new Date(input.takenAt) : null, idempotencyKey: input.idempotencyKey, recordedBy: user.userId,
+      });
+      await audit(tx, user, "photo", "order", id, { photoId });
+      return { id: photoId };
+    });
+  }
+
+  photo(user: AuthUser, id: string, photoId: string) {
+    return this.tdb.withTenant(user.tenantId, async (tx) => {
+      const [row] = await tx.select().from(ph).where(and(eq(ph.id, photoId), eq(ph.orderId, id)));
+      if (!row) throw new NotFoundException("Photo not found");
+      const data = await this.files.get(row.storageKey);
+      if (!data) throw new NotFoundException("Photo file is missing");
+      return { contentType: row.contentType, data };
     });
   }
 }

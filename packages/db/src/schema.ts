@@ -1,6 +1,6 @@
 import { sql } from "drizzle-orm";
 import {
-  boolean, date, index, integer, numeric, pgEnum, pgTable, text, timestamp, uniqueIndex, uuid,
+  boolean, date, doublePrecision, index, integer, numeric, pgEnum, pgTable, text, timestamp, uniqueIndex, uuid,
 } from "drizzle-orm/pg-core";
 import { CUSTOMER_TYPES, FAILURE_REASONS, MOVEMENT_TYPES, ORDER_CHANNELS, ORDER_STATUSES, ROLES, ROUTE_STATUSES } from "@water-os/validation";
 
@@ -17,6 +17,7 @@ export const orderStatusEnum = pgEnum("order_status", ORDER_STATUSES);
 export const movementTypeEnum = pgEnum("bottle_movement_type", MOVEMENT_TYPES);
 export const routeStatusEnum = pgEnum("route_status", ROUTE_STATUSES);
 export const failureReasonEnum = pgEnum("failure_reason", FAILURE_REASONS);
+export const vanStockKindEnum = pgEnum("van_stock_kind", ["loaded", "delivered"]);
 export const deliveryOutcomeEnum = pgEnum("delivery_outcome", ["delivered", "failed"]);
 
 const id = () => uuid("id").primaryKey().default(sql`gen_random_uuid()`);
@@ -56,6 +57,8 @@ export const depots = pgTable(
     code: text("code").notNull(),
     name: text("name").notNull(),
     nameAr: text("name_ar"),
+    latitude: doublePrecision("latitude"),
+    longitude: doublePrecision("longitude"),
     createdAt: createdAt(),
   },
   (t) => [uniqueIndex("depots_tenant_code_uq").on(t.tenantId, t.code)],
@@ -75,6 +78,9 @@ export const customers = pgTable(
     address: text("address").notNull(),
     area: text("area"),
     depotId: uuid("depot_id").references(() => depots.id, { onDelete: "set null" }),
+    /** Door location for route planning. Null until set by hand or learned from a GPS-tagged delivery. */
+    latitude: doublePrecision("latitude"),
+    longitude: doublePrecision("longitude"),
     active: boolean("active").notNull().default(true),
     createdAt: createdAt(),
   },
@@ -262,5 +268,68 @@ export const deliveryProofs = pgTable(
   (t) => [
     uniqueIndex("delivery_proofs_tenant_idem_uq").on(t.tenantId, t.idempotencyKey),
     index("delivery_proofs_order_idx").on(t.orderId),
+  ],
+);
+
+/**
+ * Append-only record of stock on a van during a route. `fullChange` and
+ * `emptyChange` are signed changes to what the van carries: a load at the depot
+ * is +full; a delivery is -full handed over and +empty collected.
+ */
+export const vanStockMovements = pgTable(
+  "van_stock_movements",
+  {
+    id: id(),
+    tenantId: tenantId(),
+    routeId: uuid("route_id").notNull().references(() => deliveryRoutes.id),
+    productId: uuid("product_id").notNull().references(() => products.id),
+    orderId: uuid("order_id").references(() => orders.id),
+    kind: vanStockKindEnum("kind").notNull(),
+    fullChange: integer("full_change").notNull().default(0),
+    emptyChange: integer("empty_change").notNull().default(0),
+    note: text("note"),
+    recordedBy: uuid("recorded_by").references(() => users.id),
+    createdAt: createdAt(),
+  },
+  (t) => [index("van_stock_route_idx").on(t.tenantId, t.routeId)],
+);
+
+/** End-of-day count of a van, one row per product. Written once; never edited. */
+export const vanReconciliations = pgTable(
+  "van_reconciliations",
+  {
+    id: id(),
+    tenantId: tenantId(),
+    routeId: uuid("route_id").notNull().references(() => deliveryRoutes.id),
+    productId: uuid("product_id").notNull().references(() => products.id),
+    expectedFull: integer("expected_full").notNull(),
+    expectedEmpty: integer("expected_empty").notNull(),
+    countedFull: integer("counted_full").notNull(),
+    countedEmpty: integer("counted_empty").notNull(),
+    note: text("note"),
+    recordedBy: uuid("recorded_by").references(() => users.id),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex("van_reconciliations_route_product_uq").on(t.tenantId, t.routeId, t.productId)],
+);
+
+/** Photos taken at the door. The image lives in file storage under `storageKey`. */
+export const deliveryPhotos = pgTable(
+  "delivery_photos",
+  {
+    id: id(),
+    tenantId: tenantId(),
+    orderId: uuid("order_id").notNull().references(() => orders.id),
+    storageKey: text("storage_key").notNull(),
+    contentType: text("content_type").notNull(),
+    sizeBytes: integer("size_bytes").notNull(),
+    takenAt: timestamp("taken_at", { withTimezone: true }),
+    idempotencyKey: text("idempotency_key").notNull(),
+    recordedBy: uuid("recorded_by").references(() => users.id),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    uniqueIndex("delivery_photos_tenant_idem_uq").on(t.tenantId, t.idempotencyKey),
+    index("delivery_photos_order_idx").on(t.orderId),
   ],
 );

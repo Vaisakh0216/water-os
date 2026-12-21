@@ -12,9 +12,11 @@ export interface OrderDetail {
   customer: { id: string; name: string; nameAr: string | null; address: string; phone: string };
   items: { id: string; productId: string; sku: string; product: string; productAr: string | null; isReturnable: boolean; quantity: number; unitPrice: string; lineTotal: string }[];
   movements: Movement[];
+  photos: { id: string; contentType: string; sizeBytes: number; takenAt: string | null; createdAt: string }[];
 }
 export interface CustomerDetail {
   id: string; code: string; name: string; nameAr: string | null; type: CustomerType; phone: string; email: string | null; address: string; area: string | null;
+  latitude: number | null; longitude: number | null;
   balances: { productId: string; sku: string; product: string; productAr: string | null; held: number; deposit: string }[];
   recentOrders: { id: string; orderNumber: string; status: OrderStatus; deliveryDate: string; totalAmount: string }[];
   recentMovements: Movement[];

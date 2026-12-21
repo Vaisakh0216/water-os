@@ -8,8 +8,10 @@ export interface StopItem { orderId: string; productId: string; product: string;
 export interface Stop {
   id: string; routeId: string; sequence: number; orderId: string; orderNumber: string; status: OrderStatus; slot: string | null;
   customerId: string; customerCode: string; customer: string; customerAr: string | null; address: string; area: string | null; phone: string; quantity: number; items: StopItem[];
+  latitude: number | null; longitude: number | null;
 }
-export interface Route { id: string; code: string; status: RouteStatus; routeDate: string; vehicle: string; capacity: number; depot: string | null; depotAr: string | null; stops: Stop[] }
+export interface StockLine { productId: string; product: string; productAr: string | null; isReturnable: boolean; loaded: number; delivered: number; onVanFull: number; onVanEmpty: number }
+export interface Route { id: string; code: string; status: RouteStatus; routeDate: string; vehicle: string; capacity: number; depot: string | null; depotAr: string | null; stock: StockLine[]; stops: Stop[] }
 export interface Day { date: string; routes: Route[] }
 
 export class HttpError extends Error {
@@ -25,10 +27,12 @@ export async function getSession(): Promise<Session | undefined> {
 
 export async function request<T>(path: string, init: { method?: string; body?: unknown } = {}): Promise<T> {
   const session = await getSession();
+  const form = init.body instanceof FormData;
   const res = await fetch(`${API_URL}/v1${path}`, {
     method: init.method ?? "GET",
-    headers: { "content-type": "application/json", ...(session ? { authorization: `Bearer ${session.token}` } : {}) },
-    body: init.body === undefined ? undefined : JSON.stringify(init.body),
+    // For FormData the browser sets the multipart content type itself.
+    headers: { ...(form ? {} : { "content-type": "application/json" }), ...(session ? { authorization: `Bearer ${session.token}` } : {}) },
+    body: init.body === undefined ? undefined : form ? (init.body as FormData) : JSON.stringify(init.body),
   });
   const body = await res.json().catch(() => ({}));
   if (!res.ok) throw new HttpError(res.status, Array.isArray(body.message) ? body.message.join(", ") : (body.message ?? res.statusText));

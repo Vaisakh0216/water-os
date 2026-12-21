@@ -1,10 +1,13 @@
-import { Body, Controller, Get, HttpCode, Inject, Param, ParseUUIDPipe, Post, Query } from "@nestjs/common";
-import { orderCreateSchema, orderDeliverSchema, orderFailSchema, orderListQuerySchema, orderStatusSchema } from "@water-os/validation";
-import type { OrderCreateInput, OrderDeliverInput, OrderFailInput } from "@water-os/validation";
+import {
+  Body, Controller, Get, Header, HttpCode, Inject, Param, ParseUUIDPipe, Post, Query, StreamableFile, UnprocessableEntityException, UploadedFile, UseInterceptors,
+} from "@nestjs/common";
+import { FileInterceptor } from "@nestjs/platform-express";
+import { orderCreateSchema, orderDeliverSchema, orderFailSchema, orderListQuerySchema, orderStatusSchema, photoUploadSchema } from "@water-os/validation";
+import type { OrderCreateInput, OrderDeliverInput, OrderFailInput, PhotoUploadInput } from "@water-os/validation";
 import type { z } from "zod";
 import { CurrentUser, Roles, type AuthUser } from "../common/auth-context.js";
 import { ZodPipe } from "../common/zod.pipe.js";
-import { OrdersService } from "./orders.service.js";
+import { MAX_PHOTO_BYTES, OrdersService } from "./orders.service.js";
 
 @Controller("orders")
 export class OrdersController {
@@ -45,5 +48,28 @@ export class OrdersController {
   @Roles("manager", "dispatcher", "driver")
   fail(@CurrentUser() user: AuthUser, @Param("id", ParseUUIDPipe) id: string, @Body(new ZodPipe(orderFailSchema)) body: OrderFailInput) {
     return this.svc.fail(user, id, body);
+  }
+
+  /** Multipart upload: the image in "photo", plus idempotencyKey and takenAt fields. */
+  @Post(":id/photos")
+  @HttpCode(200)
+  @Roles("manager", "dispatcher", "driver")
+  @UseInterceptors(FileInterceptor("photo", { limits: { fileSize: MAX_PHOTO_BYTES, files: 1 } }))
+  addPhoto(
+    @CurrentUser() user: AuthUser,
+    @Param("id", ParseUUIDPipe) id: string,
+    @Body(new ZodPipe(photoUploadSchema)) body: PhotoUploadInput,
+    @UploadedFile() file: { buffer: Buffer } | undefined,
+  ) {
+    if (!file) throw new UnprocessableEntityException("Attach the image as the \"photo\" field");
+    return this.svc.addPhoto(user, id, body, file.buffer);
+  }
+
+  @Get(":id/photos/:photoId")
+  @Roles("manager", "dispatcher")
+  @Header("cache-control", "private, max-age=86400")
+  async photo(@CurrentUser() user: AuthUser, @Param("id", ParseUUIDPipe) id: string, @Param("photoId", ParseUUIDPipe) photoId: string) {
+    const { contentType, data } = await this.svc.photo(user, id, photoId);
+    return new StreamableFile(data, { type: contentType, length: data.length });
   }
 }
