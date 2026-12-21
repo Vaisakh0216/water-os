@@ -18,10 +18,16 @@
   --color-brand-soft: #dcecfa;
   --color-ok: #16996f;
   --color-ok-soft: #ddf3ea;
+  --color-ok-ink: #0d6b4c;
   --color-warn: #b7791f;
   --color-warn-soft: #fdf0d9;
   --color-bad: #e5533a;
   --color-bad-soft: #fde6e0;
+  --color-bad-ink: #b8361f;
+  /* Charts: hairline grid and axis, and the "not delivered" series (status critical). */
+  --color-grid: #e8eef4;
+  --color-axis: #c5d1dc;
+  --color-critical: #dc3c3d;
 }
 
 :root { color-scheme: light; }
