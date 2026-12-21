@@ -1,0 +1,181 @@
+import { ConflictException, Inject, Injectable, NotFoundException, UnprocessableEntityException } from "@nestjs/common";
+import { and, desc, eq, inArray, sql, type SQL } from "drizzle-orm";
+import { schema } from "@water-os/db";
+import type { OrderCreateInput, OrderDeliverInput, OrderStatus } from "@water-os/validation";
+import { audit } from "../common/audit.js";
+import type { AuthUser } from "../common/auth-context.js";
+import { offset } from "../common/pagination.js";
+import { TenantDb, type Tx } from "../db/db.module.js";
+
+const { orders: o, orderItems: oi, customers: c, products: p, bottleMovements: bm, tenants: t } = schema;
+
+/** Which status changes are allowed by hand. Delivery has its own endpoint. */
+const TRANSITIONS: Record<OrderStatus, OrderStatus[]> = {
+  new: ["scheduled", "out_for_delivery", "cancelled"],
+  scheduled: ["out_for_delivery", "failed", "cancelled"],
+  out_for_delivery: ["failed", "scheduled"],
+  failed: ["scheduled", "cancelled"],
+  delivered: [],
+  cancelled: [],
+};
+
+const money = (n: number) => n.toFixed(2);
+
+@Injectable()
+export class OrdersService {
+  constructor(@Inject(TenantDb) private readonly tdb: TenantDb) {}
+
+  list(user: AuthUser, q: { page: number; pageSize: number; status?: OrderStatus; deliveryDate?: string; customerId?: string }) {
+    return this.tdb.withTenant(user.tenantId, async (tx) => {
+      const filters: SQL[] = [];
+      if (q.status) filters.push(eq(o.status, q.status));
+      if (q.deliveryDate) filters.push(eq(o.deliveryDate, q.deliveryDate));
+      if (q.customerId) filters.push(eq(o.customerId, q.customerId));
+      const where = filters.length ? and(...filters) : undefined;
+      const items = await tx
+        .select({
+          id: o.id, orderNumber: o.orderNumber, status: o.status, channel: o.channel, deliveryDate: o.deliveryDate,
+          slot: o.slot, totalAmount: o.totalAmount, customerId: c.id, customer: c.name, customerAr: c.nameAr,
+          quantity: sql<number>`(select coalesce(sum(${oi.quantity}),0)::int from ${oi} where ${oi.orderId} = ${o.id})`,
+        })
+        .from(o)
+        .innerJoin(c, eq(c.id, o.customerId))
+        .where(where)
+        .orderBy(desc(o.deliveryDate), desc(o.createdAt))
+        .limit(q.pageSize)
+        .offset(offset(q.page, q.pageSize));
+      const [count] = await tx.select({ n: sql<number>`count(*)::int` }).from(o).where(where);
+      return { items, page: q.page, pageSize: q.pageSize, total: count?.n ?? 0 };
+    });
+  }
+
+  get(user: AuthUser, id: string) {
+    return this.tdb.withTenant(user.tenantId, (tx) => this.load(tx, id));
+  }
+
+  private async load(tx: Tx, id: string) {
+    const [order] = await tx
+      .select({ order: o, customer: { id: c.id, name: c.name, nameAr: c.nameAr, address: c.address, phone: c.phone } })
+      .from(o)
+      .innerJoin(c, eq(c.id, o.customerId))
+      .where(eq(o.id, id));
+    if (!order) throw new NotFoundException("Order not found");
+    const items = await tx
+      .select({ id: oi.id, productId: p.id, sku: p.sku, product: p.name, productAr: p.nameAr, isReturnable: p.isReturnable, quantity: oi.quantity, unitPrice: oi.unitPrice, lineTotal: oi.lineTotal })
+      .from(oi)
+      .innerJoin(p, eq(p.id, oi.productId))
+      .where(eq(oi.orderId, id));
+    const movements = await tx
+      .select({ id: bm.id, type: bm.type, quantity: bm.quantity, productId: bm.productId, depositAmount: bm.depositAmount, occurredAt: bm.occurredAt })
+      .from(bm)
+      .where(eq(bm.orderId, id));
+    return { ...order.order, customer: order.customer, items, movements };
+  }
+
+  create(user: AuthUser, input: OrderCreateInput) {
+    return this.tdb.withTenant(user.tenantId, async (tx) => {
+      const [customer] = await tx.select({ id: c.id, active: c.active }).from(c).where(eq(c.id, input.customerId));
+      if (!customer?.active) throw new UnprocessableEntityException("Customer not found or inactive");
+
+      const ids = [...new Set(input.items.map((i) => i.productId))];
+      const prods = await tx.select().from(p).where(and(inArray(p.id, ids), eq(p.active, true)));
+      if (prods.length !== ids.length) throw new UnprocessableEntityException("One or more products are unavailable");
+      const priceOf = new Map(prods.map((x) => [x.id, Number(x.unitPrice)]));
+
+      const lines = input.items.map((i) => {
+        const unit = priceOf.get(i.productId)!;
+        return { productId: i.productId, quantity: i.quantity, unitPrice: money(unit), lineTotal: money(unit * i.quantity) };
+      });
+      const total = lines.reduce((s, l) => s + Number(l.lineTotal), 0);
+
+      const [seq] = await tx.update(t).set({ orderSeq: sql`${t.orderSeq} + 1` }).returning({ n: t.orderSeq });
+      const [order] = await tx
+        .insert(o)
+        .values({
+          tenantId: user.tenantId,
+          orderNumber: `WOS-${String(seq!.n).padStart(6, "0")}`,
+          customerId: input.customerId,
+          channel: input.channel,
+          deliveryDate: input.deliveryDate,
+          slot: input.slot,
+          notes: input.notes,
+          totalAmount: money(total),
+          createdBy: user.userId,
+        })
+        .returning();
+      await tx.insert(oi).values(lines.map((l) => ({ ...l, tenantId: user.tenantId, orderId: order!.id })));
+      await audit(tx, user, "create", "order", order!.id, { total });
+      return this.load(tx, order!.id);
+    });
+  }
+
+  setStatus(user: AuthUser, id: string, status: OrderStatus, reason?: string) {
+    return this.tdb.withTenant(user.tenantId, async (tx) => {
+      const [order] = await tx.select({ status: o.status }).from(o).where(eq(o.id, id)).for("update");
+      if (!order) throw new NotFoundException("Order not found");
+      if (!TRANSITIONS[order.status].includes(status)) {
+        throw new ConflictException(`Cannot change an order from ${order.status} to ${status}`);
+      }
+      await tx.update(o).set({ status, statusReason: reason ?? null }).where(eq(o.id, id));
+      await audit(tx, user, "status", "order", id, { from: order.status, to: status, reason });
+      return this.load(tx, id);
+    });
+  }
+
+  /**
+   * Records a completed delivery: marks the order delivered and writes the bottle
+   * ledger (full bottles out, empties back, deposit change). Retrying with the same
+   * idempotency key returns the same result without writing twice, which matters
+   * for drivers who submit from a flaky connection.
+   */
+  deliver(user: AuthUser, id: string, input: OrderDeliverInput) {
+    return this.tdb.withTenant(user.tenantId, async (tx) => {
+      const [order] = await tx.select().from(o).where(eq(o.id, id)).for("update");
+      if (!order) throw new NotFoundException("Order not found");
+
+      const [already] = await tx.select({ id: bm.id }).from(bm).where(and(eq(bm.orderId, id), eq(bm.idempotencyKey, input.idempotencyKey))).limit(1);
+      if (already) {
+        return this.load(tx, id);
+      }
+      if (order.status === "delivered") throw new ConflictException("Order is already delivered");
+      if (order.status === "cancelled") throw new ConflictException("Order is cancelled");
+
+      const items = await tx.select({ productId: oi.productId }).from(oi).where(eq(oi.orderId, id));
+      const ordered = new Set(items.map((i) => i.productId));
+      const ids = [...new Set(input.lines.map((l) => l.productId))];
+      const prods = await tx.select().from(p).where(inArray(p.id, ids));
+      const byId = new Map(prods.map((x) => [x.id, x]));
+
+      const held = await tx
+        .select({ productId: bm.productId, n: sql<number>`sum(${bm.quantity})::int` })
+        .from(bm)
+        .where(and(eq(bm.customerId, order.customerId), inArray(bm.productId, ids)))
+        .groupBy(bm.productId);
+      const heldBy = new Map(held.map((h) => [h.productId, h.n]));
+
+      const rows: (typeof bm.$inferInsert)[] = [];
+      for (const line of input.lines) {
+        const prod = byId.get(line.productId);
+        if (!prod) throw new UnprocessableEntityException("Unknown product");
+        if (line.deliveredFull > 0 && !ordered.has(prod.id)) throw new UnprocessableEntityException(`${prod.name} is not on this order`);
+        if (!prod.isReturnable) {
+          if (line.collectedEmpty > 0) throw new UnprocessableEntityException(`${prod.name} is not a returnable bottle`);
+          continue; // one-way products do not enter the bottle ledger
+        }
+        const after = (heldBy.get(prod.id) ?? 0) + line.deliveredFull - line.collectedEmpty;
+        if (after < 0) {
+          throw new UnprocessableEntityException(`Customer only holds ${heldBy.get(prod.id) ?? 0} of ${prod.name}; cannot collect ${line.collectedEmpty}`);
+        }
+        const net = line.deliveredFull - line.collectedEmpty;
+        const deposit = Number(prod.depositAmount) * net;
+        const base = { tenantId: user.tenantId, customerId: order.customerId, productId: prod.id, orderId: id, idempotencyKey: input.idempotencyKey, recordedBy: user.userId, note: input.note };
+        if (line.deliveredFull > 0) rows.push({ ...base, type: "delivered_full", quantity: line.deliveredFull, depositAmount: money(Math.max(deposit, 0)) });
+        if (line.collectedEmpty > 0) rows.push({ ...base, type: "collected_empty", quantity: -line.collectedEmpty, depositAmount: money(Math.min(deposit, 0)) });
+      }
+      if (rows.length) await tx.insert(bm).values(rows);
+      await tx.update(o).set({ status: "delivered", deliveredAt: new Date() }).where(eq(o.id, id));
+      await audit(tx, user, "deliver", "order", id, input);
+      return this.load(tx, id);
+    });
+  }
+}

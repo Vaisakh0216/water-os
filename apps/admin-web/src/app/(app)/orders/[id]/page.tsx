@@ -1,0 +1,110 @@
+import { randomUUID } from "node:crypto";
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import type { OrderStatus } from "@water-os/validation";
+import { ErrorNote, PageTitle, StatusTag, Table } from "@/components/ui";
+import { api, ApiError } from "@/lib/api";
+import { fmtMoney, getDict, pick } from "@/lib/i18n";
+import type { OrderDetail } from "@/lib/types";
+import { deliverAction, setStatusAction } from "../actions";
+
+// Mirrors the API's allowed manual transitions so we only offer valid buttons.
+const NEXT: Record<OrderStatus, OrderStatus[]> = {
+  new: ["scheduled", "out_for_delivery", "cancelled"],
+  scheduled: ["out_for_delivery", "failed", "cancelled"],
+  out_for_delivery: ["failed", "scheduled"],
+  failed: ["scheduled", "cancelled"],
+  delivered: [],
+  cancelled: [],
+};
+
+export default async function OrderPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ error?: string }> }) {
+  const { lang, t } = await getDict();
+  const { id } = await params;
+  const { error } = await searchParams;
+  const o = await api<OrderDetail>(`/orders/${id}`).catch((e) => {
+    if (e instanceof ApiError && (e.status === 404 || e.status === 400)) notFound();
+    throw e;
+  });
+  const canDeliver = !["delivered", "cancelled"].includes(o.status);
+
+  return (
+    <>
+      <Link href="/orders" className="text-sm font-semibold text-mute">← {t.common.back}</Link>
+      <PageTitle action={<StatusTag status={o.status} label={t.statuses[o.status]} />}>{o.orderNumber}</PageTitle>
+      <p className="-mt-3 text-mute">
+        <Link href={`/customers/${o.customer.id}`} className="font-semibold text-ink hover:underline">{pick(lang, o.customer.name, o.customer.nameAr)}</Link>
+        {" · "}{o.customer.address} · {o.deliveryDate}{o.slot ? ` · ${o.slot}` : ""} · {t.channels[o.channel]}
+      </p>
+      <ErrorNote message={error} />
+
+      <div className="grid gap-5 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
+        <section className="card">
+          <h2 className="mb-3 text-lg font-bold">{t.orders.items}</h2>
+          <Table head={[t.orders.product, t.orders.qty, t.orders.price, t.orders.total]}>
+            {o.items.map((i) => (
+              <tr key={i.id}>
+                <td className="td">{pick(lang, i.product, i.productAr)}<div className="text-xs text-mute">{i.sku}</div></td>
+                <td className="td text-end tabular-nums">{i.quantity}</td>
+                <td className="td text-end tabular-nums">{fmtMoney(lang, i.unitPrice)}</td>
+                <td className="td text-end tabular-nums">{fmtMoney(lang, i.lineTotal)}</td>
+              </tr>
+            ))}
+            <tr><td className="td font-bold" colSpan={3}>{t.orders.total}</td><td className="td text-end font-bold tabular-nums">{t.common.aed} {fmtMoney(lang, o.totalAmount)}</td></tr>
+          </Table>
+          {o.movements.length > 0 && (
+            <>
+              <h3 className="mt-6 mb-2 font-bold">{t.orders.ledger}</h3>
+              <ul className="grid gap-1 text-sm">
+                {o.movements.map((m) => (
+                  <li key={m.id} className="flex justify-between rounded-xl bg-surface px-3 py-2">
+                    <span>{t.movements[m.type]}</span>
+                    <b dir="ltr" className={m.quantity < 0 ? "text-bad" : "text-ok"}>{m.quantity > 0 ? "+" : ""}{m.quantity}</b>
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
+        </section>
+
+        <div className="grid content-start gap-5">
+          {canDeliver && (
+            <form action={deliverAction} className="grid gap-3 rounded-[24px] bg-sun p-5">
+              <h2 className="text-lg font-bold">{t.orders.deliver}</h2>
+              <input type="hidden" name="id" value={o.id} />
+              <input type="hidden" name="idempotencyKey" value={randomUUID()} />
+              {o.items.map((i) => (
+                <fieldset key={i.id} className="grid gap-2 rounded-2xl bg-surface p-3">
+                  <legend className="sr-only">{i.product}</legend>
+                  <input type="hidden" name="productId" value={i.productId} />
+                  <div className="font-semibold">{pick(lang, i.product, i.productAr)}</div>
+                  <div className="grid grid-cols-2 gap-2">
+                    <label><span className="label">{t.orders.deliveredFull}</span><input className="field bg-tint" type="number" min={0} name={`full:${i.productId}`} defaultValue={i.quantity} /></label>
+                    {i.isReturnable ? (
+                      <label><span className="label">{t.orders.collectedEmpty}</span><input className="field bg-tint" type="number" min={0} name={`empty:${i.productId}`} defaultValue={0} /></label>
+                    ) : <input type="hidden" name={`empty:${i.productId}`} value={0} />}
+                  </div>
+                </fieldset>
+              ))}
+              <button className="btn min-h-13 bg-ink text-base text-white">{t.orders.confirm}</button>
+            </form>
+          )}
+          {NEXT[o.status].length > 0 && (
+            <section className="card">
+              <h2 className="mb-3 font-bold">{t.orders.markAs}</h2>
+              <div className="flex flex-wrap gap-2">
+                {NEXT[o.status].map((s) => (
+                  <form key={s} action={setStatusAction}>
+                    <input type="hidden" name="id" value={o.id} />
+                    <input type="hidden" name="status" value={s} />
+                    <button className="btn bg-surface">{t.statuses[s]}</button>
+                  </form>
+                ))}
+              </div>
+            </section>
+          )}
+        </div>
+      </div>
+    </>
+  );
+}
