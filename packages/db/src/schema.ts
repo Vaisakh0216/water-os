@@ -105,6 +105,10 @@ export const products = pgTable(
     unitPrice: numeric("unit_price", { precision: 12, scale: 2 }).notNull(),
     depositAmount: numeric("deposit_amount", { precision: 12, scale: 2 }).notNull().default("0"),
     active: boolean("active").notNull().default(true),
+    /** The company's own product photo, kept in FileStorage. Null means the app draws a picture. */
+    imageKey: text("image_key"),
+    imageType: text("image_type"),
+    imageUpdatedAt: timestamp("image_updated_at", { withTimezone: true }),
     createdAt: createdAt(),
   },
   (t) => [uniqueIndex("products_tenant_sku_uq").on(t.tenantId, t.sku)],

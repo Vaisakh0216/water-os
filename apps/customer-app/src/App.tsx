@@ -4,7 +4,8 @@ import {
   cartStore, HttpError, request, session, TENANT, uaeDate,
   type Cart, type Home, type MyOrder, type Plan, type Product, type Session,
 } from "./api";
-import { Icon, kindOf, Logo, ProductArt, sizeLabel, type IconName, type Kind } from "./art";
+import { Icon, kindOf, Logo, ProductArt, sizeLabel, type IconName, type Kind } from "@water-os/ui";
+import { Pic } from "./Pic";
 import { dicts, fmtDate, LangCtx, pick, useT, type Dict, type Lang } from "./i18n";
 
 type Tab = "home" | "orders" | "cart" | "plans" | "account";
@@ -307,7 +308,7 @@ function HomeTab({ me, home, products, cart, cartCount, onOpen, onCart, onAdd }:
               <article key={p.id} className="relative flex flex-col rounded-3xl border border-rule bg-surface p-3">
                 <button className="grid gap-2 text-start" onClick={() => onOpen(p.id)}>
                   <span className="relative grid aspect-square place-items-center rounded-2xl bg-tint">
-                    <ProductArt kind={kindOf(p)} className="h-[78%]" />
+                    <Pic product={p} className="h-[78%] w-full" />
                     <span className="absolute end-2 bottom-2 rounded-full bg-surface px-2 py-0.5 text-[10px] font-medium" dir="ltr">{sizeLabel(p)}</span>
                   </span>
                   <span className="line-clamp-2 min-h-10 text-sm leading-5 font-medium">{name}</span>
@@ -350,7 +351,7 @@ function ProductScreen({ product, products, tenant, inCart, onBack, onPick, onAd
     <main className="grid gap-5">
       <div className="relative grid place-items-center rounded-b-[40px] bg-tint px-4 pt-4 pb-8">
         <button className="absolute start-4 top-4 grid size-11 place-items-center rounded-full bg-surface" aria-label={t.back} onClick={onBack}><Icon name="back" className="size-5 rtl:rotate-180" /></button>
-        <ProductArt kind={kindOf(product)} className="mt-8 h-56" />
+        <Pic product={product} className="mt-8 h-56 w-full" />
       </div>
       <div className="grid gap-5 px-4">
         <div>
@@ -433,7 +434,7 @@ function CartTab({ home, products, cart, setCart, onBrowse, onPlaced }: {
           const name = pick(lang, p.name, p.nameAr);
           return (
             <div key={p.id} className="flex items-center gap-3">
-              <span className="grid size-16 flex-none place-items-center rounded-2xl bg-tint"><ProductArt kind={kindOf(p)} className="size-12" /></span>
+              <span className="grid size-16 flex-none place-items-center rounded-2xl bg-tint"><Pic product={p} className="size-12" /></span>
               <div className="min-w-0 flex-1">
                 <p className="line-clamp-2 text-sm font-medium">{name}</p>
                 <b className="text-sm">{t.aed} {money(Number(p.unitPrice) * n)}</b>
@@ -559,7 +560,7 @@ function PlansTab({ products, prefill }: { products: Product[]; prefill?: { prod
         const prod = products.find((x) => x.id === p.productId);
         return (
           <article key={p.id} className={`card flex items-center gap-3 ${p.active ? "" : "opacity-60"}`}>
-            <span className="grid size-14 flex-none place-items-center rounded-2xl bg-tint">{prod && <ProductArt kind={kindOf(prod)} className="size-10" />}</span>
+            <span className="grid size-14 flex-none place-items-center rounded-2xl bg-tint">{prod && <Pic product={prod} className="size-10" />}</span>
             <div className="min-w-0 flex-1">
               <b className="block truncate text-sm">{p.quantity} × {pick(lang, p.product, p.productAr)}</b>
               <span className="text-xs">{t.every} {t.everyWeeks[p.everyWeeks]} · {t.weekdays[p.weekday]}{p.slot && <> · <SlotText slot={p.slot} /></>}</span>

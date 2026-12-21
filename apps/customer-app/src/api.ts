@@ -5,7 +5,7 @@ export const API_URL = import.meta.env.VITE_API_URL ?? "http://localhost:4000";
 export const TENANT = import.meta.env.VITE_TENANT ?? "saraab";
 
 export interface Session { token: string; name: string; nameAr: string | null; tenant: string; tenantAr: string | null }
-export interface Product { id: string; sku: string; name: string; nameAr: string | null; sizeLitres: string; isReturnable: boolean; unitPrice: string; depositAmount: string }
+export interface Product { id: string; sku: string; name: string; nameAr: string | null; sizeLitres: string; isReturnable: boolean; unitPrice: string; depositAmount: string; imageVersion: number | null }
 export interface MyOrder {
   id: string; orderNumber: string; status: OrderStatus; channel: OrderChannel; deliveryDate: string; slot: string | null; totalAmount: string;
   deliveryOtp?: string; recurringPlanId: string | null; items: { productId: string; product: string; productAr: string | null; quantity: number }[];

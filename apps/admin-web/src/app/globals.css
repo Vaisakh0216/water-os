@@ -1,51 +1,15 @@
 @import "tailwindcss";
+@import "@water-os/ui/theme.css";
 
-/* Water OS theme: soft blue page, near-white surfaces, light-blue cards,
-   yellow for primary actions and active states, black type. */
+/* Admin uses the shared Water OS look (white and water blue), plus table helpers. */
 @theme {
-  --color-page: #bfd7e9;
-  --color-surface: #f9fcfe;
-  --color-tint: #eaf2f9;
-  --color-chip: #e3ecf4;
-  --color-rule: #d6e4ef;
-  --color-ink: #111111;
-  --color-mute: #6b7680;
-  --color-sun: #fae37f;
-  --color-sun-deep: #f2d24a;
-  --color-sun-ink: #5c5212;
-  --color-ok: #16996f;
-  --color-ok-soft: #ddf3ea;
-  --color-bad: #e5533a;
-  --color-bad-soft: #fde6e0;
-  --radius-card: 24px;
-  --font-sans: var(--font-montserrat), var(--font-plex-arabic), system-ui, sans-serif;
+  --font-sans: var(--font-poppins), var(--font-plex-arabic), system-ui, sans-serif;
 }
 
-:root { color-scheme: light; }
-html[dir="rtl"] body { font-family: var(--font-plex-arabic), var(--font-montserrat), system-ui, sans-serif; }
-body { background: var(--color-page); color: var(--color-ink); }
-:focus-visible { outline: 3px solid var(--color-ink); outline-offset: 2px; }
+html[dir="rtl"] body { font-family: var(--font-plex-arabic), var(--font-poppins), system-ui, sans-serif; }
 
-@utility card {
-  @apply rounded-[24px] bg-tint p-5;
-}
-@utility btn {
-  @apply inline-flex min-h-11 items-center justify-center gap-2 rounded-full bg-chip px-5 text-sm font-semibold;
-}
-@utility btn-primary {
-  @apply btn bg-sun font-bold shadow-[0_4px_0_var(--color-sun-deep)] disabled:opacity-50;
-}
-@utility field {
-  @apply min-h-11 w-full rounded-2xl border-0 bg-surface px-4 text-base outline-none focus-visible:ring-2 focus-visible:ring-ink;
-}
-@utility label {
-  @apply mb-1 block text-xs font-semibold text-mute;
-}
-@utility tag {
-  @apply inline-block rounded-full bg-surface px-3 py-0.5 text-xs font-semibold whitespace-nowrap;
-}
 @utility th {
-  @apply border-b border-rule px-3 py-2 text-start text-xs font-semibold whitespace-nowrap text-mute;
+  @apply border-b border-rule px-3 py-2 text-start text-xs font-medium whitespace-nowrap text-mute;
 }
 @utility td {
   @apply border-b border-rule px-3 py-3 text-start;

@@ -4,7 +4,7 @@ import type { OrderStatus } from "@water-os/validation";
 export function PageTitle({ children, action }: { children: React.ReactNode; action?: React.ReactNode }) {
   return (
     <div className="flex flex-wrap items-center justify-between gap-3">
-      <h1 className="text-[clamp(26px,3vw,36px)] leading-tight font-bold tracking-tight">{children}</h1>
+      <h1 className="text-[clamp(24px,2.6vw,32px)] leading-tight font-semibold tracking-tight">{children}</h1>
       {action}
     </div>
   );
@@ -12,18 +12,18 @@ export function PageTitle({ children, action }: { children: React.ReactNode; act
 
 export function Kpi({ label, value, sub, hero = false }: { label: string; value: React.ReactNode; sub?: React.ReactNode; hero?: boolean }) {
   return (
-    <div className={`rounded-[24px] p-5 ${hero ? "bg-sun" : "bg-tint"}`}>
-      <div className={`text-[13px] font-medium ${hero ? "text-sun-ink" : "text-mute"}`}>{label}</div>
-      <div className="my-1 text-3xl font-bold tracking-tight">{value}</div>
-      {sub && <div className={`text-[13px] font-semibold ${hero ? "text-sun-ink" : "text-mute"}`}>{sub}</div>}
+    <div className={`rounded-[28px] p-5 ${hero ? "bg-brand text-white shadow-[0_12px_30px_#3b8fd640]" : "border border-rule bg-surface"}`}>
+      <div className={`text-[13px] ${hero ? "text-white/85" : "text-mute"}`}>{label}</div>
+      <div className="my-1 text-3xl font-semibold tracking-tight">{value}</div>
+      {sub && <div className={`text-[13px] font-medium ${hero ? "text-white/85" : "text-mute"}`}>{sub}</div>}
     </div>
   );
 }
 
 const STATUS_STYLE: Record<OrderStatus, string> = {
-  new: "bg-surface",
-  scheduled: "bg-chip",
-  out_for_delivery: "bg-sun",
+  new: "bg-chip",
+  scheduled: "bg-brand-soft text-brand-deep",
+  out_for_delivery: "bg-brand text-white",
   delivered: "bg-ok-soft text-ok",
   failed: "bg-bad-soft text-bad",
   cancelled: "bg-chip text-mute line-through",
@@ -35,7 +35,7 @@ export function StatusTag({ status, label }: { status: OrderStatus; label: strin
 
 export function ErrorNote({ message }: { message?: string }) {
   if (!message) return null;
-  return <p role="alert" className="rounded-2xl bg-bad-soft px-4 py-3 text-sm font-semibold text-bad">{message}</p>;
+  return <p role="alert" className="rounded-2xl bg-bad-soft px-4 py-3 text-sm font-medium text-bad">{message}</p>;
 }
 
 export function Pager({ page, pageSize, total, href, labels }: { page: number; pageSize: number; total: number; href: (p: number) => string; labels: { previous: string; next: string; page: string; of: string } }) {

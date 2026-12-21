@@ -39,7 +39,7 @@ export default async function CustomersPage({ searchParams }: { searchParams: Pr
       )}
 
       <form className="flex flex-wrap gap-2" role="search">
-        <input className="field max-w-sm bg-sun placeholder:text-sun-ink" name="search" defaultValue={sp.search} placeholder={t.customers.search} aria-label={t.customers.search} />
+        <input className="field max-w-sm" name="search" defaultValue={sp.search} placeholder={t.customers.search} aria-label={t.customers.search} />
         <select className="field w-auto" name="type" defaultValue={sp.type ?? ""} aria-label={t.customers.type}>
           <option value="">{t.orders.all}</option>
           {CUSTOMER_TYPES.map((c) => <option key={c} value={c}>{t.types[c]}</option>)}
@@ -52,7 +52,7 @@ export default async function CustomersPage({ searchParams }: { searchParams: Pr
           <Table head={[t.customers.name, t.customers.type, t.customers.phone, t.customers.area, t.customers.depot, t.customers.held]}>
             {data.items.map((c) => (
               <tr key={c.id}>
-                <td className="td"><Link href={`/customers/${c.id}`} className="font-bold hover:underline">{pick(lang, c.name, c.nameAr)}</Link><div className="text-xs text-mute">{c.code}</div></td>
+                <td className="td"><Link href={`/customers/${c.id}`} className="font-semibold hover:underline">{pick(lang, c.name, c.nameAr)}</Link><div className="text-xs text-mute">{c.code}</div></td>
                 <td className="td"><span className="tag">{t.types[c.type]}</span></td>
                 <td className="td whitespace-nowrap" dir="ltr">{c.phone}</td>
                 <td className="td">{c.area}</td>

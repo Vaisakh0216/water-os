@@ -34,14 +34,14 @@ export default async function CustomerPage({ params, searchParams }: { params: P
           {/* SVG generated on the server from the customer code only. */}
           <div className="size-32 flex-none overflow-hidden rounded-2xl bg-white p-2" dangerouslySetInnerHTML={{ __html: qr }} />
           <div className="max-w-md flex-1">
-            <h2 className="text-lg font-bold">{t.customers.doorQr} · {c.code}</h2>
+            <h2 className="text-lg font-semibold">{t.customers.doorQr} · {c.code}</h2>
             <p className="text-sm text-mute">{t.customers.doorQrHint}</p>
           </div>
         </section>
         <form action={updateLocationAction} className="card grid content-start gap-3">
           <input type="hidden" name="id" value={c.id} />
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <h2 className="text-lg font-bold">{t.customers.location}</h2>
+            <h2 className="text-lg font-semibold">{t.customers.location}</h2>
             {c.latitude != null && c.longitude != null && (
               <a className="text-sm font-semibold underline" target="_blank" rel="noreferrer" href={`https://www.google.com/maps?q=${c.latitude},${c.longitude}`}>{t.customers.openMap}</a>
             )}
@@ -56,13 +56,13 @@ export default async function CustomerPage({ params, searchParams }: { params: P
       </div>
 
       <section className="card">
-        <h2 className="mb-3 text-lg font-bold">{t.customers.plans}</h2>
+        <h2 className="mb-3 text-lg font-semibold">{t.customers.plans}</h2>
         {c.plans.length === 0 ? <p className="text-sm text-mute">{t.customers.plansNone}</p> : (
           <ul className="grid gap-2">
             {c.plans.map((p) => (
               <li key={p.id} className="flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-surface px-4 py-3 text-sm">
                 <span><b>{p.quantity} × {pick(lang, p.product, p.productAr)}</b> · {t.customers.every} {p.everyWeeks} {t.customers.weeks} · {t.customers.weekdays[p.weekday]}{p.slot && <> · <bdi dir="ltr">{p.slot}</bdi></>}</span>
-                <span className={`tag ${p.active ? "bg-sun" : ""}`}>{p.active ? `${t.customers.nextOn}: ${p.nextDate}` : t.customers.paused}</span>
+                <span className={`tag ${p.active ? "bg-brand-soft text-brand-deep" : ""}`}>{p.active ? `${t.customers.nextOn}: ${p.nextDate}` : t.customers.paused}</span>
               </li>
             ))}
           </ul>
@@ -71,7 +71,7 @@ export default async function CustomerPage({ params, searchParams }: { params: P
 
       <div className="grid gap-5 lg:grid-cols-2">
         <section className="card">
-          <h2 className="mb-3 text-lg font-bold">{t.customers.recentOrders}</h2>
+          <h2 className="mb-3 text-lg font-semibold">{t.customers.recentOrders}</h2>
           <Table head={[t.orders.number, t.orders.date, t.orders.status, t.orders.total]}>
             {c.recentOrders.map((o) => (
               <tr key={o.id}>
@@ -84,13 +84,13 @@ export default async function CustomerPage({ params, searchParams }: { params: P
           </Table>
         </section>
         <section className="card">
-          <h2 className="mb-3 text-lg font-bold">{t.customers.recentMovements}</h2>
+          <h2 className="mb-3 text-lg font-semibold">{t.customers.recentMovements}</h2>
           <Table head={[t.bottles.when, t.orders.product, t.bottles.change]}>
             {c.recentMovements.map((m) => (
               <tr key={m.id}>
                 <td className="td text-xs">{new Date(m.occurredAt).toLocaleString(lang === "ar" ? "ar-AE-u-nu-latn" : "en-AE", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Dubai" })}</td>
                 <td className="td">{t.movements[m.type]}<div className="text-xs text-mute">{m.note}</div></td>
-                <td className={`td text-end font-bold tabular-nums ${m.quantity < 0 ? "text-bad" : "text-ok"}`} dir="ltr">{m.quantity > 0 ? "+" : ""}{m.quantity}</td>
+                <td className={`td text-end font-semibold tabular-nums ${m.quantity < 0 ? "text-bad" : "text-ok"}`} dir="ltr">{m.quantity > 0 ? "+" : ""}{m.quantity}</td>
               </tr>
             ))}
           </Table>

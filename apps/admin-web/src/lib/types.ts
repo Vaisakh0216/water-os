@@ -3,7 +3,7 @@ import type { CustomerType, MovementType, OrderChannel, OrderStatus, Role } from
 export interface Page<T> { items: T[]; page: number; pageSize: number; total: number }
 export interface Me { user: { id: string; name: string; email: string; role: Role }; tenant: { id: string; name: string; nameAr: string | null; currency: string } }
 export interface CustomerRow { id: string; code: string; name: string; nameAr: string | null; type: CustomerType; phone: string; area: string | null; depot: string | null; depotAr: string | null; bottlesHeld: number }
-export interface Product { id: string; sku: string; name: string; nameAr: string | null; isReturnable: boolean; unitPrice: string; depositAmount: string; active: boolean }
+export interface Product { id: string; sku: string; name: string; nameAr: string | null; sizeLitres: string; isReturnable: boolean; unitPrice: string; depositAmount: string; active: boolean; imageVersion: number | null }
 export interface OrderRow { id: string; orderNumber: string; status: OrderStatus; channel: OrderChannel; deliveryDate: string; slot: string | null; totalAmount: string; customerId: string; customer: string; customerAr: string | null; quantity: number }
 export interface Movement { id: string; type: MovementType; quantity: number; depositAmount: string; note: string | null; occurredAt: string; product?: string; productAr?: string | null; customer?: string; customerAr?: string | null; customerId?: string; productId?: string }
 export interface OrderDetail {

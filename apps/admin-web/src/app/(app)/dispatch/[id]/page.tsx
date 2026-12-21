@@ -42,24 +42,24 @@ export default async function VanStockPage({ params, searchParams }: { params: P
   return (
     <>
       <Link href={`/dispatch?date=${route.routeDate}`} className="text-sm font-semibold text-mute"><span className="inline-block rtl:rotate-180">←</span> {t.nav.dispatch}</Link>
-      <PageTitle action={<span className={`tag ${route.status === "in_progress" ? "bg-sun" : route.status === "completed" ? "bg-ok-soft text-ok" : ""}`}>{t.dispatch.routeStatus[route.status]}</span>}>
+      <PageTitle action={<span className={`tag ${route.status === "in_progress" ? "bg-brand text-white" : route.status === "completed" ? "bg-ok-soft text-ok" : ""}`}>{t.dispatch.routeStatus[route.status]}</span>}>
         {t.stock.title} · {route.code}
       </PageTitle>
       <p className="-mt-3 text-mute">{route.driver} · {route.vehicle}{route.depot ? ` · ${pick(lang, route.depot, route.depotAr)}` : ""} · {route.routeDate}</p>
       <ErrorNote message={error} />
 
       <div className="grid gap-4 sm:grid-cols-3">
-        <div className="rounded-[24px] bg-sun p-5">
-          <div className="text-[13px] font-medium text-sun-ink">{t.stock.onVanNow}</div>
-          <div className="my-1 text-3xl font-bold tabular-nums" dir="ltr">{fmtNumber(lang, s.onVan)} / {fmtNumber(lang, route.capacity)}</div>
+        <div className="rounded-[28px] bg-brand p-5 text-white shadow-[0_12px_30px_#3b8fd640]">
+          <div className="text-[13px] text-white/85">{t.stock.onVanNow}</div>
+          <div className="my-1 text-3xl font-semibold tabular-nums" dir="ltr">{fmtNumber(lang, s.onVan)} / {fmtNumber(lang, route.capacity)}</div>
         </div>
-        <div className="rounded-[24px] bg-tint p-5">
+        <div className="rounded-[28px] border border-rule bg-surface p-5">
           <div className="text-[13px] font-medium text-mute">{t.stock.collected}</div>
-          <div className="my-1 text-3xl font-bold tabular-nums">{fmtNumber(lang, s.lines.reduce((n, l) => n + l.collected, 0))}</div>
+          <div className="my-1 text-3xl font-semibold tabular-nums">{fmtNumber(lang, s.lines.reduce((n, l) => n + l.collected, 0))}</div>
         </div>
-        <div className={`rounded-[24px] p-5 ${s.reconciled && Number(s.reconciled.shortageValue) > 0 ? "bg-bad-soft" : "bg-tint"}`}>
+        <div className={`rounded-[28px] border p-5 ${s.reconciled && Number(s.reconciled.shortageValue) > 0 ? "border-bad-soft bg-bad-soft" : "border-rule bg-surface"}`}>
           <div className="text-[13px] font-medium text-mute">{t.stock.shortage}</div>
-          <div className="my-1 text-3xl font-bold tabular-nums">{s.reconciled ? `${t.common.aed} ${fmtMoney(lang, s.reconciled.shortageValue)}` : "—"}</div>
+          <div className="my-1 text-3xl font-semibold tabular-nums">{s.reconciled ? `${t.common.aed} ${fmtMoney(lang, s.reconciled.shortageValue)}` : "—"}</div>
         </div>
       </div>
 
@@ -73,7 +73,7 @@ export default async function VanStockPage({ params, searchParams }: { params: P
                 <td className="td tabular-nums">{fmtNumber(lang, l.loaded)}</td>
                 <td className="td tabular-nums">{fmtNumber(lang, l.delivered)}</td>
                 <td className="td tabular-nums">{l.isReturnable ? fmtNumber(lang, l.collected) : "—"}</td>
-                <td className="td tabular-nums font-bold" dir="ltr">{l.expectedFull} / {l.isReturnable ? l.expectedEmpty : "—"}</td>
+                <td className="td tabular-nums font-semibold" dir="ltr">{l.expectedFull} / {l.isReturnable ? l.expectedEmpty : "—"}</td>
                 {counted && <td className="td tabular-nums" dir="ltr">{l.countedFull ?? "—"} / {l.isReturnable ? (l.countedEmpty ?? "—") : "—"}</td>}
                 {counted && (
                   <td className="td">
@@ -101,7 +101,7 @@ export default async function VanStockPage({ params, searchParams }: { params: P
       <div className="grid gap-5 lg:grid-cols-2">
         {canLoad && (
           <form action={loadVanAction} className="card grid content-start gap-3">
-            <h2 className="text-lg font-bold">{t.stock.loadTitle}</h2>
+            <h2 className="text-lg font-semibold">{t.stock.loadTitle}</h2>
             <p className="text-sm text-mute">{t.stock.loadHint}</p>
             <input type="hidden" name="routeId" value={route.id} />
             {s.lines.map((l) => (
@@ -117,7 +117,7 @@ export default async function VanStockPage({ params, searchParams }: { params: P
         )}
 
         <section className="card grid content-start gap-3">
-          <h2 className="text-lg font-bold">{t.stock.countTitle}</h2>
+          <h2 className="text-lg font-semibold">{t.stock.countTitle}</h2>
           {!canCount && !counted && <p className="text-sm text-mute">{t.stock.finishFirst}</p>}
           {canCount && (
             <form action={reconcileAction} className="grid gap-3">
@@ -144,7 +144,7 @@ export default async function VanStockPage({ params, searchParams }: { params: P
 
         {s.loads.length > 0 && (
           <section className="card">
-            <h2 className="mb-3 text-lg font-bold">{t.stock.loads}</h2>
+            <h2 className="mb-3 text-lg font-semibold">{t.stock.loads}</h2>
             <ul className="grid gap-2 text-sm">
               {s.loads.map((x) => {
                 const l = s.lines.find((y) => y.productId === x.productId);

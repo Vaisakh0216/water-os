@@ -1,14 +1,15 @@
-import type { Product } from "./api";
-
 /*
  * Product pictures drawn in code, so every water company gets clean images
- * without anyone's brand on them. When companies upload their own product
- * photos, ProductArt is the one place to switch to them.
+ * without anyone's brand on them. A company's own uploaded photo replaces the
+ * drawing (see ProductPicture).
  */
+
+/** The product fields the pictures and labels need. */
+export type ProductLike = { sku: string; isReturnable: boolean; sizeLitres: string | number };
 
 export type Kind = "jar" | "bottle" | "pack" | "cups";
 
-export function kindOf(p: Pick<Product, "sku" | "isReturnable" | "sizeLitres">): Kind {
+export function kindOf(p: ProductLike): Kind {
   if (/CUP|200ML/i.test(p.sku)) return "cups";
   if (/^CTN-/i.test(p.sku)) return "pack";
   if (p.isReturnable || Number(p.sizeLitres) >= 10) return "jar";
@@ -16,7 +17,7 @@ export function kindOf(p: Pick<Product, "sku" | "isReturnable" | "sizeLitres">):
 }
 
 /** A short size label from the SKU: "19 L", "5 L", "1.5 L × 12", "500 ml × 24". */
-export function sizeLabel(p: Pick<Product, "sku" | "sizeLitres">) {
+export function sizeLabel(p: Pick<ProductLike, "sku" | "sizeLitres">) {
   const m = p.sku.match(/-([\d.]+)(ML|L)(?:x(\d+))?$/i);
   if (!m) return `${Number(p.sizeLitres)} L`;
   const unit = m[2]!.toUpperCase() === "ML" ? `${m[1]} ml` : `${m[1]} L`;
@@ -118,6 +119,20 @@ const PATHS = {
   check: "M5 12l5 5 9-10",
   truck: "M3 6h11v10H3zM14 10h4l3 3v3h-7M7 19a2 2 0 1 0 0-4 2 2 0 0 0 0 4zm10 0a2 2 0 1 0 0-4 2 2 0 0 0 0 4z",
   globe: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18",
+  grid: "M4 4h7v7H4zm9 0h7v7h-7zM4 13h7v7H4zm9 0h7v7h-7z",
+  users: "M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM2 21a7 7 0 0 1 14 0M16 3.5a4 4 0 0 1 0 7.5M22 21a7 7 0 0 0-4-6.3",
+  bottle: "M9 2h6v3l2 3v13a1 1 0 0 1-1 1H8a1 1 0 0 1-1-1V8l2-3zM7 12h10",
+  message: "M4 5h16v11H9l-5 4z",
+  box: "M3 7l9-4 9 4v10l-9 4-9-4zM3 7l9 4 9-4M12 11v10",
+  map: "M9 4l6 2 6-2v14l-6 2-6-2-6 2V6zM9 4v14M15 6v14",
+  camera: "M4 7h3l2-3h6l2 3h3v13H4zM12 17a4 4 0 1 0 0-8 4 4 0 0 0 0 8z",
+  scan: "M4 8V4h4M16 4h4v4M20 16v4h-4M8 20H4v-4M7 12h10",
+  phone: "M5 3h4l2 5-3 2a11 11 0 0 0 6 6l2-3 5 2v4a2 2 0 0 1-2 2A17 17 0 0 1 3 5a2 2 0 0 1 2-2z",
+  nav: "M3 11l18-8-8 18-2-8z",
+  x: "M6 6l12 12M18 6L6 18",
+  upload: "M12 16V4M7 9l5-5 5 5M4 20h16",
+  logout: "M15 4h4v16h-4M10 8l-4 4 4 4M6 12h10",
+  wifiOff: "M2 2l20 20M8.5 16.5a5 5 0 0 1 7 0M5 13a10 10 0 0 1 5-2.7M19 13a10 10 0 0 0-2.3-1.6M2 8.8a15 15 0 0 1 4.2-2.7M22 8.8A15 15 0 0 0 10.7 5M12 20h.01",
 } as const;
 
 export type IconName = keyof typeof PATHS;
@@ -130,12 +145,12 @@ export function Icon({ name, className = "size-6" }: { name: IconName; className
   );
 }
 
-/** Water OS drop mark for the sign-in screen. */
-export function Logo({ className = "size-20" }: { className?: string }) {
+/** Water OS drop mark: white on blue backgrounds, or blue ("onLight") on white ones. */
+export function Logo({ className = "size-20", onLight = false }: { className?: string; onLight?: boolean }) {
   return (
     <svg viewBox="0 0 64 64" className={className} aria-hidden="true">
-      <path d="M32 4C40 16 52 27 52 40a20 20 0 0 1-40 0C12 27 24 16 32 4z" fill="#fff" />
-      <path d="M32 18c5 8 12 14 12 22a12 12 0 0 1-12 12" stroke="#3b8fd6" strokeWidth="5" strokeLinecap="round" fill="none" />
+      <path d="M32 4C40 16 52 27 52 40a20 20 0 0 1-40 0C12 27 24 16 32 4z" fill={onLight ? "#3b8fd6" : "#fff"} />
+      <path d="M32 18c5 8 12 14 12 22a12 12 0 0 1-12 12" stroke={onLight ? "#fff" : "#3b8fd6"} strokeWidth="5" strokeLinecap="round" fill="none" />
     </svg>
   );
 }

@@ -17,6 +17,9 @@ importers:
 
   apps/admin-web:
     dependencies:
+      '@water-os/ui':
+        specifier: workspace:*
+        version: link:../../packages/ui
       '@water-os/validation':
         specifier: workspace:*
         version: link:../../packages/validation
@@ -133,6 +136,9 @@ importers:
 
   apps/customer-app:
     dependencies:
+      '@water-os/ui':
+        specifier: workspace:*
+        version: link:../../packages/ui
       '@water-os/validation':
         specifier: workspace:*
         version: link:../../packages/validation
@@ -167,6 +173,9 @@ importers:
 
   apps/driver-app:
     dependencies:
+      '@water-os/ui':
+        specifier: workspace:*
+        version: link:../../packages/ui
       '@water-os/validation':
         specifier: workspace:*
         version: link:../../packages/validation
@@ -223,6 +232,18 @@ importers:
       drizzle-kit:
         specifier: 0.31.11
         version: 0.31.11
+      typescript:
+        specifier: 6.0.3
+        version: 6.0.3
+
+  packages/ui:
+    devDependencies:
+      '@types/react':
+        specifier: 19.3.4
+        version: 19.3.4
+      react:
+        specifier: 19.3.1
+        version: 19.3.1
       typescript:
         specifier: 6.0.3
         version: 6.0.3

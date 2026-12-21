@@ -3,7 +3,7 @@
   "short_name": "WOS Driver",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#bfd7e9",
-  "theme_color": "#f9fcfe",
+  "background_color": "#f4f8fc",
+  "theme_color": "#3b8fd6",
   "icons": [{ "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }]
 }

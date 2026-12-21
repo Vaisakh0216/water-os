@@ -40,7 +40,7 @@ export default async function OrderPage({ params, searchParams }: { params: Prom
 
       <div className="grid gap-5 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
         <section className="card">
-          <h2 className="mb-3 text-lg font-bold">{t.orders.items}</h2>
+          <h2 className="mb-3 text-lg font-semibold">{t.orders.items}</h2>
           <Table head={[t.orders.product, t.orders.qty, t.orders.price, t.orders.total]}>
             {o.items.map((i) => (
               <tr key={i.id}>
@@ -50,11 +50,11 @@ export default async function OrderPage({ params, searchParams }: { params: Prom
                 <td className="td text-end tabular-nums">{fmtMoney(lang, i.lineTotal)}</td>
               </tr>
             ))}
-            <tr><td className="td font-bold" colSpan={3}>{t.orders.total}</td><td className="td text-end font-bold tabular-nums">{t.common.aed} {fmtMoney(lang, o.totalAmount)}</td></tr>
+            <tr><td className="td font-semibold" colSpan={3}>{t.orders.total}</td><td className="td text-end font-semibold tabular-nums">{t.common.aed} {fmtMoney(lang, o.totalAmount)}</td></tr>
           </Table>
           {o.movements.length > 0 && (
             <>
-              <h3 className="mt-6 mb-2 font-bold">{t.orders.ledger}</h3>
+              <h3 className="mt-6 mb-2 font-semibold">{t.orders.ledger}</h3>
               <ul className="grid gap-1 text-sm">
                 {o.movements.map((m) => (
                   <li key={m.id} className="flex justify-between rounded-xl bg-surface px-3 py-2">
@@ -71,13 +71,13 @@ export default async function OrderPage({ params, searchParams }: { params: Prom
           {canDeliver && o.deliveryOtp && (
             <section className="card">
               <h2 className="text-sm font-semibold text-mute">{t.orders.otp}</h2>
-              <p className="my-1 text-4xl font-bold tracking-[0.3em]" dir="ltr">{o.deliveryOtp}</p>
+              <p className="my-1 text-4xl font-semibold tracking-[0.3em]" dir="ltr">{o.deliveryOtp}</p>
               <p className="text-xs text-mute">{t.orders.otpHint}</p>
             </section>
           )}
           {o.proofs.map((p) => (
             <section key={p.id} className={`rounded-[24px] p-5 ${p.outcome === "delivered" ? "bg-ok-soft" : "bg-bad-soft"}`}>
-              <h2 className="mb-2 font-bold">{t.orders.proof} · {t.statuses[p.outcome]}</h2>
+              <h2 className="mb-2 font-semibold">{t.orders.proof} · {t.statuses[p.outcome]}</h2>
               <ul className="grid gap-1 text-sm">
                 {p.failureReason && <li>{t.orders.reason}: {t.reasons[p.failureReason as keyof typeof t.reasons] ?? p.failureReason}{p.note ? ` · ${p.note}` : ""}</li>}
                 {p.otpVerified && <li>✓ {t.orders.otpOk}</li>}
@@ -92,7 +92,7 @@ export default async function OrderPage({ params, searchParams }: { params: Prom
           ))}
           {o.photos.length > 0 && (
             <section className="card">
-              <h2 className="mb-3 font-bold">{t.orders.photos}</h2>
+              <h2 className="mb-3 font-semibold">{t.orders.photos}</h2>
               <div className="grid grid-cols-2 gap-2">
                 {o.photos.map((ph, i) => (
                   <a key={ph.id} href={`/photos/${o.id}/${ph.id}`} target="_blank" rel="noreferrer" className="block overflow-hidden rounded-2xl bg-surface">
@@ -105,29 +105,29 @@ export default async function OrderPage({ params, searchParams }: { params: Prom
             </section>
           )}
           {canDeliver && (
-            <form action={deliverAction} className="grid gap-3 rounded-[24px] bg-sun p-5">
-              <h2 className="text-lg font-bold">{t.orders.deliver}</h2>
+            <form action={deliverAction} className="grid gap-3 rounded-[28px] border-2 border-brand bg-surface p-5 shadow-[0_12px_30px_#3b8fd626]">
+              <h2 className="text-lg font-semibold">{t.orders.deliver}</h2>
               <input type="hidden" name="id" value={o.id} />
               <input type="hidden" name="idempotencyKey" value={randomUUID()} />
               {o.items.map((i) => (
-                <fieldset key={i.id} className="grid gap-2 rounded-2xl bg-surface p-3">
+                <fieldset key={i.id} className="grid gap-2 rounded-2xl bg-tint p-3">
                   <legend className="sr-only">{i.product}</legend>
                   <input type="hidden" name="productId" value={i.productId} />
                   <div className="font-semibold">{pick(lang, i.product, i.productAr)}</div>
                   <div className="grid grid-cols-2 gap-2">
-                    <label><span className="label">{t.orders.deliveredFull}</span><input className="field bg-tint" type="number" min={0} name={`full:${i.productId}`} defaultValue={i.quantity} /></label>
+                    <label><span className="label">{t.orders.deliveredFull}</span><input className="field" type="number" min={0} name={`full:${i.productId}`} defaultValue={i.quantity} /></label>
                     {i.isReturnable ? (
-                      <label><span className="label">{t.orders.collectedEmpty}</span><input className="field bg-tint" type="number" min={0} name={`empty:${i.productId}`} defaultValue={0} /></label>
+                      <label><span className="label">{t.orders.collectedEmpty}</span><input className="field" type="number" min={0} name={`empty:${i.productId}`} defaultValue={0} /></label>
                     ) : <input type="hidden" name={`empty:${i.productId}`} value={0} />}
                   </div>
                 </fieldset>
               ))}
-              <button className="btn min-h-13 bg-ink text-base text-white">{t.orders.confirm}</button>
+              <button className="btn-primary min-h-13 text-base">{t.orders.confirm}</button>
             </form>
           )}
           {NEXT[o.status].length > 0 && (
             <section className="card">
-              <h2 className="mb-3 font-bold">{t.orders.markAs}</h2>
+              <h2 className="mb-3 font-semibold">{t.orders.markAs}</h2>
               <div className="flex flex-wrap gap-2">
                 {NEXT[o.status].map((s) => (
                   <form key={s} action={setStatusAction}>

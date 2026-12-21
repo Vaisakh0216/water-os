@@ -65,6 +65,19 @@ export const productCreateSchema = z.object({
 });
 export type ProductCreateInput = z.infer<typeof productCreateSchema>;
 
+/** Managers change a product's names, prices or whether it is on sale. SKU and size stay fixed. */
+export const productUpdateSchema = z
+  .object({
+    name: z.string().trim().min(1).max(200),
+    nameAr: z.string().trim().max(200),
+    unitPrice: money,
+    depositAmount: money,
+    active: z.boolean(),
+  })
+  .partial()
+  .refine((v) => Object.keys(v).length > 0, "Nothing to change");
+export type ProductUpdateInput = z.infer<typeof productUpdateSchema>;
+
 export const orderCreateSchema = z.object({
   customerId: z.string().uuid(),
   channel: z.enum(ORDER_CHANNELS).default("manual"),
