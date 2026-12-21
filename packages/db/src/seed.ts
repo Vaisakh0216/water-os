@@ -117,9 +117,43 @@ async function seedTenant(db: Database, slug: string, name: string, nameAr: stri
   console.log(`Seeded tenant ${slug}`);
 }
 
+/** Vans and one planned route for today, added to tenants that have none yet. */
+async function seedDispatch(db: Database, slug: string) {
+  await db.transaction(async (tx: Tx) => {
+    const [tenant] = await tx.select().from(s.tenants).where(sql`${s.tenants.slug} = ${slug}`);
+    if (!tenant) return;
+    await tx.execute(sql`select set_config('app.tenant_id', ${tenant.id}, true)`);
+    const tid = tenant.id;
+    const existing = await tx.select({ id: s.vehicles.id }).from(s.vehicles).where(sql`${s.vehicles.tenantId} = ${tid}`);
+    if (existing.length) return;
+    const depots = await tx.select().from(s.depots).where(sql`${s.depots.tenantId} = ${tid}`).orderBy(s.depots.code);
+    const vans = await tx.insert(s.vehicles).values(
+      depots.flatMap((d, i) => [
+        { tenantId: tid, code: `V-${101 + i * 10}`, plate: `Dubai ${["A", "B", "C", "D"][i % 4]} ${41200 + i}`, depotId: d.id, capacity: 220 },
+        { tenantId: tid, code: `V-${102 + i * 10}`, plate: `Dubai ${["E", "F", "G", "H"][i % 4]} ${51200 + i}`, depotId: d.id, capacity: 180 },
+      ]),
+    ).returning();
+    const [driver] = await tx.select().from(s.users).where(sql`${s.users.tenantId} = ${tid} and ${s.users.role} = 'driver'`);
+    if (!driver || !vans[0]) return;
+    const d = new Date();
+    const today = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+    const [route] = await tx.insert(s.deliveryRoutes).values({
+      tenantId: tid, code: `${depots[0]?.code ?? "R"}-R01`, routeDate: today, depotId: vans[0].depotId, vehicleId: vans[0].id, driverId: driver.id,
+    }).returning();
+    const todays = await tx.select().from(s.orders).where(sql`${s.orders.tenantId} = ${tid} and ${s.orders.deliveryDate} = ${today} and ${s.orders.status} in ('new','scheduled')`).limit(3);
+    if (todays.length) {
+      await tx.insert(s.routeStops).values(todays.map((o, i) => ({ tenantId: tid, routeId: route!.id, orderId: o.id, sequence: i + 1 })));
+      await tx.update(s.orders).set({ status: "scheduled" }).where(sql`${s.orders.id} in ${todays.map((o) => o.id)}`);
+    }
+  });
+  console.log(`Seeded dispatch for ${slug}`);
+}
+
 const pool = createPool(url, 1);
 const db = createDb(pool);
 await seedTenant(db, "saraab", "Saraab Water Co.", "شركة سراب للمياه", "large");
 await seedTenant(db, "nahr", "Nahr Springs", "ينابيع نهر", "small");
+await seedDispatch(db, "saraab");
+await seedDispatch(db, "nahr");
 await pool.end();
 console.log(`Done. Log in with owner@saraab.test / ${DEMO_PASSWORD}`);

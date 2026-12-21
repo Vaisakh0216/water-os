@@ -7,7 +7,9 @@ This is the development foundation. It includes:
 - **Multi-tenant API** (NestJS + PostgreSQL). Each company is a tenant, and Postgres row-level security keeps every query inside the signed-in user's company.
 - **Bottle ledger.** An append-only record of every full bottle delivered, empty collected, loss and correction, with refundable deposits. A delivery is recorded once even if a driver's phone retries.
 - **Orders.** Priced from the product list, numbered per company, with checked status changes.
-- **Admin web app** (Next.js) with an overview, customers, orders, delivery recording and the bottle ledger. English by default, with a switch to Arabic (right to left).
+- **Admin web app** (Next.js) with an overview, customers, orders, dispatch, delivery recording and the bottle ledger. English by default, with a switch to Arabic (right to left).
+- **Dispatch.** Vans, daily routes per driver, assigning orders with van capacity checks, stop order, and starting a route. Each customer page has a door QR code to print.
+- **Driver app** (mobile web app, installable). Today's route and stops, call and navigate, full bottles out and empties in, customer QR check, the customer's 4-digit delivery code, GPS location, and "couldn't deliver" with a reason. Works offline: actions are saved on the phone and sync when the connection returns, without double-recording.
 
 ## Stack
 
@@ -17,6 +19,7 @@ This is the development foundation. It includes:
 | API | NestJS 12, JWT auth, role checks |
 | Database | PostgreSQL 16 (PostGIS image), Drizzle ORM, row-level security |
 | Web | Next.js 16 (App Router, server actions), Tailwind CSS 4 |
+| Driver app | React 19 + Vite, installable web app with IndexedDB offline queue |
 | Validation | zod schemas shared by API and web |
 | Tests | Vitest + Supertest against a real Postgres |
 
@@ -24,6 +27,7 @@ This is the development foundation. It includes:
 apps/
   api/            NestJS API
   admin-web/      Next.js admin dashboard
+  driver-app/     Driver mobile web app (Vite + React)
 packages/
   validation/     Shared zod schemas and types
   db/             Drizzle schema, migrations, seed
@@ -42,12 +46,14 @@ pnpm install
 pnpm build
 pnpm db:migrate
 pnpm db:seed                  # two sample companies
-pnpm dev                      # API on :4000, admin web on :3000
+pnpm dev                      # API :4000, admin web :3000, driver app :5173
 ```
 
 Open http://localhost:3000 and sign in with company `saraab`, email `owner@saraab.test`, password `WaterOS-demo-2026`. A second company, `nahr` (`owner@nahr.test`, same password), lets you check that companies can't see each other's data. The sample data is fictional.
 
-Other seeded users in each company: `dispatch@<company>.test` (dispatcher) and `driver@<company>.test` (driver).
+Other seeded users in each company: `dispatch@<company>.test` (dispatcher) and `driver@<company>.test` (driver). Today's sample route belongs to the driver: open http://localhost:5173 on your phone or in a narrow browser window and sign in as `driver@saraab.test`. Start the route from Dispatch (or in the app), then deliver. The customer's delivery code is shown on the order page in the admin app until WhatsApp sending is added.
+
+Camera QR scanning uses the browser's barcode detector (Chrome on Android). Where it isn't available, the driver types the code printed under the QR.
 
 ## Tests
 
@@ -77,10 +83,16 @@ All routes except login and health need `Authorization: Bearer <token>`.
 | GET | `/v1/bottles/summary`, `/balances`, `/movements` | signed in |
 | POST | `/v1/bottles/adjustments` | manager, finance |
 | GET | `/v1/dashboard/summary` | signed in |
+| GET/POST | `/v1/vehicles`, GET `/v1/depots`, GET `/v1/drivers` | write: manager |
+| GET/POST | `/v1/routes?date=` (board), POST `/v1/routes` | manager, dispatcher |
+| POST/DELETE | `/v1/routes/:id/orders`, POST `/v1/routes/:id/sequence` | manager, dispatcher |
+| POST | `/v1/routes/:id/start`, `/v1/routes/:id/complete` | dispatcher, or the route's driver |
+| GET | `/v1/driver/routes?date=` | driver (own routes, no delivery codes) |
+| POST | `/v1/orders/:id/fail` | dispatcher, or the route's driver |
 | GET | `/health` | anyone |
 
 Owners can do everything.
 
 ## Next steps
 
-From the product blueprint's roadmap: driver PWA with offline queue and QR scanning, dispatch and route planning, van stock, then the customer PWA, WhatsApp ordering, recurring orders and payments.
+From the product blueprint's roadmap: van stock and end-of-shift reconciliation, delivery photos (needs file storage), automatic route optimisation, then the customer app, WhatsApp ordering (which will also send delivery codes), recurring orders and payments.

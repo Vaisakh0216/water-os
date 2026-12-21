@@ -6,6 +6,9 @@ import { CustomersController } from "./customers/customers.controller.js";
 import { CustomersService } from "./customers/customers.service.js";
 import { DashboardController } from "./dashboard/dashboard.controller.js";
 import { DbModule } from "./db/db.module.js";
+import { DriverController, RoutesController } from "./dispatch/routes.controller.js";
+import { RoutesService } from "./dispatch/routes.service.js";
+import { FleetController } from "./fleet/fleet.controller.js";
 import { HealthController } from "./health/health.controller.js";
 import { OrdersController } from "./orders/orders.controller.js";
 import { OrdersService } from "./orders/orders.service.js";
@@ -23,8 +26,8 @@ export class AppModule {
     return {
       module: AppModule,
       imports: [configModule, DbModule, AuthModule],
-      controllers: [HealthController, CustomersController, ProductsController, OrdersController, BottlesController, DashboardController],
-      providers: [CustomersService, OrdersService],
+      controllers: [HealthController, CustomersController, ProductsController, OrdersController, BottlesController, DashboardController, FleetController, RoutesController, DriverController],
+      providers: [CustomersService, OrdersService, RoutesService],
     };
   }
 }

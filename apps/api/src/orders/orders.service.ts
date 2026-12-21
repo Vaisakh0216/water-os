@@ -1,13 +1,13 @@
-import { ConflictException, Inject, Injectable, NotFoundException, UnprocessableEntityException } from "@nestjs/common";
+import { ConflictException, ForbiddenException, Inject, Injectable, NotFoundException, UnprocessableEntityException } from "@nestjs/common";
 import { and, desc, eq, inArray, sql, type SQL } from "drizzle-orm";
 import { schema } from "@water-os/db";
-import type { OrderCreateInput, OrderDeliverInput, OrderStatus } from "@water-os/validation";
+import type { OrderCreateInput, OrderDeliverInput, OrderFailInput, OrderStatus, ProofInput } from "@water-os/validation";
 import { audit } from "../common/audit.js";
 import type { AuthUser } from "../common/auth-context.js";
 import { offset } from "../common/pagination.js";
 import { TenantDb, type Tx } from "../db/db.module.js";
 
-const { orders: o, orderItems: oi, customers: c, products: p, bottleMovements: bm, tenants: t } = schema;
+const { orders: o, orderItems: oi, customers: c, products: p, bottleMovements: bm, tenants: t, deliveryProofs: dp, routeStops: rs, deliveryRoutes: r } = schema;
 
 /** Which status changes are allowed by hand. Delivery has its own endpoint. */
 const TRANSITIONS: Record<OrderStatus, OrderStatus[]> = {
@@ -50,10 +50,10 @@ export class OrdersService {
   }
 
   get(user: AuthUser, id: string) {
-    return this.tdb.withTenant(user.tenantId, (tx) => this.load(tx, id));
+    return this.tdb.withTenant(user.tenantId, (tx) => this.load(tx, id, user));
   }
 
-  private async load(tx: Tx, id: string) {
+  private async load(tx: Tx, id: string, user?: AuthUser) {
     const [order] = await tx
       .select({ order: o, customer: { id: c.id, name: c.name, nameAr: c.nameAr, address: c.address, phone: c.phone } })
       .from(o)
@@ -69,7 +69,45 @@ export class OrdersService {
       .select({ id: bm.id, type: bm.type, quantity: bm.quantity, productId: bm.productId, depositAmount: bm.depositAmount, occurredAt: bm.occurredAt })
       .from(bm)
       .where(eq(bm.orderId, id));
-    return { ...order.order, customer: order.customer, items, movements };
+    const proofs = await tx
+      .select({ id: dp.id, outcome: dp.outcome, failureReason: dp.failureReason, note: dp.note, otpVerified: dp.otpVerified, customerCodeScanned: dp.customerCodeScanned, recipientName: dp.recipientName, latitude: dp.latitude, longitude: dp.longitude, capturedAt: dp.capturedAt, createdAt: dp.createdAt })
+      .from(dp)
+      .where(eq(dp.orderId, id));
+    const { deliveryOtp, ...rest } = order.order;
+    // Drivers must get the code from the customer, so it never reaches the driver app.
+    return { ...rest, deliveryOtp: user?.role === "driver" ? undefined : deliveryOtp, customer: order.customer, items, movements, proofs };
+  }
+
+  /** Drivers may only act on orders that are on their own route once it has started. */
+  private async assertDriverOwns(tx: Tx, user: AuthUser, orderId: string) {
+    if (user.role !== "driver") return;
+    const [row] = await tx
+      .select({ status: r.status })
+      .from(rs)
+      .innerJoin(r, eq(r.id, rs.routeId))
+      .where(and(eq(rs.orderId, orderId), eq(r.driverId, user.userId)));
+    if (!row) throw new ForbiddenException("This order is not on your route");
+    if (row.status !== "in_progress") throw new ConflictException("Start your route first");
+  }
+
+  private async writeProof(tx: Tx, user: AuthUser, orderId: string, otp: string, key: string, outcome: "delivered" | "failed", proof: ProofInput | undefined, extra: { failureReason?: OrderFailInput["reason"]; note?: string } = {}) {
+    if (proof?.otp && proof.otp !== otp) throw new UnprocessableEntityException("Wrong delivery code");
+    await tx.insert(dp).values({
+      tenantId: user.tenantId,
+      orderId,
+      outcome,
+      failureReason: extra.failureReason,
+      note: extra.note,
+      otpVerified: !!proof?.otp,
+      customerCodeScanned: proof?.customerCodeScanned ?? false,
+      recipientName: proof?.recipientName,
+      latitude: proof?.latitude?.toFixed(6),
+      longitude: proof?.longitude?.toFixed(6),
+      accuracyM: proof?.accuracyM?.toFixed(1),
+      capturedAt: proof?.capturedAt ? new Date(proof.capturedAt) : null,
+      idempotencyKey: key,
+      recordedBy: user.userId,
+    });
   }
 
   create(user: AuthUser, input: OrderCreateInput) {
@@ -105,7 +143,7 @@ export class OrdersService {
         .returning();
       await tx.insert(oi).values(lines.map((l) => ({ ...l, tenantId: user.tenantId, orderId: order!.id })));
       await audit(tx, user, "create", "order", order!.id, { total });
-      return this.load(tx, order!.id);
+      return this.load(tx, order!.id, user);
     });
   }
 
@@ -118,7 +156,7 @@ export class OrdersService {
       }
       await tx.update(o).set({ status, statusReason: reason ?? null }).where(eq(o.id, id));
       await audit(tx, user, "status", "order", id, { from: order.status, to: status, reason });
-      return this.load(tx, id);
+      return this.load(tx, id, user);
     });
   }
 
@@ -133,12 +171,14 @@ export class OrdersService {
       const [order] = await tx.select().from(o).where(eq(o.id, id)).for("update");
       if (!order) throw new NotFoundException("Order not found");
 
-      const [already] = await tx.select({ id: bm.id }).from(bm).where(and(eq(bm.orderId, id), eq(bm.idempotencyKey, input.idempotencyKey))).limit(1);
+      const [already] = await tx.select({ orderId: dp.orderId }).from(dp).where(eq(dp.idempotencyKey, input.idempotencyKey)).limit(1);
       if (already) {
-        return this.load(tx, id);
+        if (already.orderId !== id) throw new ConflictException("Idempotency key was used for another order");
+        return this.load(tx, id, user);
       }
       if (order.status === "delivered") throw new ConflictException("Order is already delivered");
       if (order.status === "cancelled") throw new ConflictException("Order is cancelled");
+      await this.assertDriverOwns(tx, user, id);
 
       const items = await tx.select({ productId: oi.productId }).from(oi).where(eq(oi.orderId, id));
       const ordered = new Set(items.map((i) => i.productId));
@@ -172,10 +212,30 @@ export class OrdersService {
         if (line.deliveredFull > 0) rows.push({ ...base, type: "delivered_full", quantity: line.deliveredFull, depositAmount: money(Math.max(deposit, 0)) });
         if (line.collectedEmpty > 0) rows.push({ ...base, type: "collected_empty", quantity: -line.collectedEmpty, depositAmount: money(Math.min(deposit, 0)) });
       }
+      await this.writeProof(tx, user, id, order.deliveryOtp, input.idempotencyKey, "delivered", input.proof, { note: input.note });
       if (rows.length) await tx.insert(bm).values(rows);
-      await tx.update(o).set({ status: "delivered", deliveredAt: new Date() }).where(eq(o.id, id));
-      await audit(tx, user, "deliver", "order", id, input);
-      return this.load(tx, id);
+      await tx.update(o).set({ status: "delivered", deliveredAt: new Date(), statusReason: null }).where(eq(o.id, id));
+      await audit(tx, user, "deliver", "order", id, { ...input, proof: input.proof ? { ...input.proof, otp: input.proof.otp ? "****" : undefined } : undefined });
+      return this.load(tx, id, user);
+    });
+  }
+
+  /** Driver could not deliver. The order goes back to dispatch with the reason and where it happened. */
+  fail(user: AuthUser, id: string, input: OrderFailInput) {
+    return this.tdb.withTenant(user.tenantId, async (tx) => {
+      const [order] = await tx.select().from(o).where(eq(o.id, id)).for("update");
+      if (!order) throw new NotFoundException("Order not found");
+      const [already] = await tx.select({ orderId: dp.orderId }).from(dp).where(eq(dp.idempotencyKey, input.idempotencyKey)).limit(1);
+      if (already) {
+        if (already.orderId !== id) throw new ConflictException("Idempotency key was used for another order");
+        return this.load(tx, id, user);
+      }
+      if (!["scheduled", "out_for_delivery"].includes(order.status)) throw new ConflictException(`Cannot fail an order that is ${order.status}`);
+      await this.assertDriverOwns(tx, user, id);
+      await this.writeProof(tx, user, id, order.deliveryOtp, input.idempotencyKey, "failed", { ...input.proof, otp: undefined, customerCodeScanned: input.proof?.customerCodeScanned ?? false }, { failureReason: input.reason, note: input.note });
+      await tx.update(o).set({ status: "failed", statusReason: input.note ? `${input.reason}: ${input.note}` : input.reason }).where(eq(o.id, id));
+      await audit(tx, user, "fail", "order", id, { reason: input.reason, note: input.note });
+      return this.load(tx, id, user);
     });
   }
 }
