@@ -73,7 +73,7 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
                 <td className="td">{pick(lang, o.customer, o.customerAr)}</td>
                 <td className="td"><span className="tag">{t.channels[o.channel]}</span></td>
                 <td className="td text-end tabular-nums">{fmtNumber(lang, o.quantity)}</td>
-                <td className="td whitespace-nowrap">{o.deliveryDate} {o.slot && <span className="text-xs text-mute">· {o.slot}</span>}</td>
+                <td className="td whitespace-nowrap">{o.deliveryDate} {o.slot && <span className="text-xs text-mute">· <bdi dir="ltr">{o.slot}</bdi></span>}</td>
                 <td className="td"><StatusTag status={o.status} label={t.statuses[o.status]} /></td>
                 <td className="td text-end tabular-nums">{fmtMoney(lang, o.totalAmount)}</td>
               </tr>

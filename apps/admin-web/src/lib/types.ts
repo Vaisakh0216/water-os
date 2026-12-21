@@ -17,6 +17,7 @@ export interface OrderDetail {
 export interface CustomerDetail {
   id: string; code: string; name: string; nameAr: string | null; type: CustomerType; phone: string; email: string | null; address: string; area: string | null;
   latitude: number | null; longitude: number | null;
+  plans: { id: string; product: string; productAr: string | null; quantity: number; everyWeeks: number; weekday: number; slot: string | null; nextDate: string; active: boolean }[];
   balances: { productId: string; sku: string; product: string; productAr: string | null; held: number; deposit: string }[];
   recentOrders: { id: string; orderNumber: string; status: OrderStatus; deliveryDate: string; totalAmount: string }[];
   recentMovements: Movement[];

@@ -13,6 +13,8 @@ This is the development foundation. It includes:
 - **Van stock.** Dispatch records what goes on the van (pre-filled from the route's orders). Each delivery takes full bottles off and puts empties on. At the end of the day the depot counts the van once, and any shortage is shown with its value.
 - **Delivery photos.** Drivers can attach up to 3 photos to a delivery or a failed stop, even offline. Photos are stored through a storage interface (local disk for now, set `STORAGE_DIR`) and shown on the order page.
 - **Best stop order.** One click re-orders a route's open stops by delivery slot, then shortest drive from the depot. Customer map locations can be typed in, and are learned automatically from the first precise GPS fix at the door.
+- **Customer app** (mobile web app, port 5174). Customers sign in with a 6-digit code sent on WhatsApp, see their bottles, deposit and next delivery with its code, order for any of the next 7 days, cancel before dispatch plans it, and set up weekly, 2-weekly or 4-weekly repeat deliveries. Repeat orders are created the day before.
+- **Messages.** Sign-in codes and "on its way" messages with the delivery code go through one messaging service, logged on the Messages page. No WhatsApp account is connected yet: the development sender only logs, and in that mode the customer app shows the sign-in code on screen so demos work.
 
 ## Stack
 
@@ -49,12 +51,14 @@ pnpm install
 pnpm build
 pnpm db:migrate
 pnpm db:seed                  # two sample companies
-pnpm dev                      # API :4000, admin web :3000, driver app :5173
+pnpm dev                      # API :4000, admin web :3000, driver app :5173, customer app :5174
 ```
 
 Open http://localhost:3000 and sign in with company `saraab`, email `owner@saraab.test`, password `WaterOS-demo-2026`. A second company, `nahr` (`owner@nahr.test`, same password), lets you check that companies can't see each other's data. The sample data is fictional.
 
-Other seeded users in each company: `dispatch@<company>.test` (dispatcher) and `driver@<company>.test` (driver). Today's sample route belongs to the driver: open http://localhost:5173 on your phone or in a narrow browser window and sign in as `driver@saraab.test`. Start the route from Dispatch (or in the app), then deliver. The customer's delivery code is shown on the order page in the admin app until WhatsApp sending is added.
+Other seeded users in each company: `dispatch@<company>.test` (dispatcher) and `driver@<company>.test` (driver). Today's sample route belongs to the driver: open http://localhost:5173 on your phone or in a narrow browser window and sign in as `driver@saraab.test`. Start the route from Dispatch (or in the app), then deliver. The customer's delivery code is shown on the order page in the admin app, in the customer app, and on the Messages page.
+
+Customer app: open http://localhost:5174 and sign in with a seeded customer's phone, for example `050 555 1003` (Rahul Menon). With no WhatsApp account connected, the code appears on screen.
 
 Camera QR scanning uses the browser's barcode detector (Chrome on Android). Where it isn't available, the driver types the code printed under the QR.
 

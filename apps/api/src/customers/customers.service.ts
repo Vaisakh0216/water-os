@@ -63,7 +63,12 @@ export class CustomersService {
         .where(eq(bm.customerId, id))
         .orderBy(desc(bm.occurredAt))
         .limit(20);
-      return { ...customer, balances, recentOrders, recentMovements };
+      const plans = await tx
+        .select({ id: schema.recurringPlans.id, product: p.name, productAr: p.nameAr, quantity: schema.recurringPlans.quantity, everyWeeks: schema.recurringPlans.everyWeeks, weekday: schema.recurringPlans.weekday, slot: schema.recurringPlans.slot, nextDate: schema.recurringPlans.nextDate, active: schema.recurringPlans.active })
+        .from(schema.recurringPlans)
+        .innerJoin(p, eq(p.id, schema.recurringPlans.productId))
+        .where(eq(schema.recurringPlans.customerId, id));
+      return { ...customer, balances, recentOrders, recentMovements, plans };
     });
   }
 

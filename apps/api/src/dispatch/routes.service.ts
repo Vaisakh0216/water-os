@@ -1,10 +1,11 @@
 import { ConflictException, ForbiddenException, Inject, Injectable, NotFoundException, UnprocessableEntityException } from "@nestjs/common";
 import { and, asc, eq, inArray, notInArray, sql } from "drizzle-orm";
 import { schema } from "@water-os/db";
-import type { RouteCreateInput, VanLoadInput, VanReconcileInput } from "@water-os/validation";
+import { normalisePhone, type RouteCreateInput, type VanLoadInput, type VanReconcileInput } from "@water-os/validation";
 import { audit } from "../common/audit.js";
 import type { AuthUser } from "../common/auth-context.js";
 import { TenantDb, type Tx } from "../db/db.module.js";
+import { MessagesService } from "../messaging/messages.js";
 import { planRoute, routeKm, type PlanStop, type Point } from "./optimise.js";
 
 const {
@@ -22,7 +23,10 @@ const qtyOf = sql<number>`(select coalesce(sum(oi_q.quantity),0)::int from order
 
 @Injectable()
 export class RoutesService {
-  constructor(@Inject(TenantDb) private readonly tdb: TenantDb) {}
+  constructor(
+    @Inject(TenantDb) private readonly tdb: TenantDb,
+    @Inject(MessagesService) private readonly messages: MessagesService,
+  ) {}
 
   /** Routes for a day with their load, plus that day's orders not yet on a route. */
   board(user: AuthUser, date: string) {
@@ -179,20 +183,33 @@ export class RoutesService {
     for (const [i, s] of stops.entries()) await tx.update(rs).set({ sequence: i + 1 }).where(eq(rs.id, s.id));
   }
 
-  /** Van leaves the depot: scheduled orders on the route go out for delivery. */
-  start(user: AuthUser, id: string) {
-    return this.tdb.withTenant(user.tenantId, async (tx) => {
+  /** Van leaves the depot: scheduled orders on the route go out for delivery, and their customers get the delivery code. */
+  async start(user: AuthUser, id: string) {
+    const notify = await this.tdb.withTenant(user.tenantId, async (tx) => {
       const { route } = await this.loadRoute(tx, id);
       this.assertCanDrive(user, route.driverId);
       if (route.status !== "planned") throw new ConflictException(`Route is ${route.status}`);
       await tx.update(r).set({ status: "in_progress", startedAt: new Date() }).where(eq(r.id, id));
       const ids = (await tx.select({ orderId: rs.orderId }).from(rs).where(eq(rs.routeId, id))).map((x) => x.orderId);
-      if (ids.length) {
-        await tx.update(o).set({ status: "out_for_delivery" }).where(and(inArray(o.id, ids), inArray(o.status, ["new", "scheduled"])));
-      }
+      const going = ids.length
+        ? await tx
+            .update(o)
+            .set({ status: "out_for_delivery" })
+            .where(and(inArray(o.id, ids), inArray(o.status, ["new", "scheduled"])))
+            .returning({ id: o.id, customerId: o.customerId, otp: o.deliveryOtp, number: o.orderNumber })
+        : [];
       await audit(tx, user, "start", "route", id);
-      return { status: "in_progress" };
+      const people = going.length ? await tx.select({ id: c.id, phone: c.phone }).from(c).where(inArray(c.id, going.map((g) => g.customerId))) : [];
+      const [tenant] = await tx.select({ name: schema.tenants.name }).from(schema.tenants);
+      return going.map((g) => ({ ...g, phone: people.find((x) => x.id === g.customerId)!.phone, tenant: tenant!.name }));
     });
+    for (const n of notify) {
+      await this.messages.send(user.tenantId, {
+        channel: "whatsapp", to: normalisePhone(n.phone), template: "out_for_delivery", customerId: n.customerId, orderId: n.id,
+        body: `${n.tenant}: your water (${n.number}) is on its way today. Give the driver this code when it arrives: ${n.otp}`,
+      });
+    }
+    return { status: "in_progress" };
   }
 
   complete(user: AuthUser, id: string) {

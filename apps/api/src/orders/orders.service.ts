@@ -130,39 +130,54 @@ export class OrdersService {
 
   create(user: AuthUser, input: OrderCreateInput) {
     return this.tdb.withTenant(user.tenantId, async (tx) => {
-      const [customer] = await tx.select({ id: c.id, active: c.active }).from(c).where(eq(c.id, input.customerId));
-      if (!customer?.active) throw new UnprocessableEntityException("Customer not found or inactive");
-
-      const ids = [...new Set(input.items.map((i) => i.productId))];
-      const prods = await tx.select().from(p).where(and(inArray(p.id, ids), eq(p.active, true)));
-      if (prods.length !== ids.length) throw new UnprocessableEntityException("One or more products are unavailable");
-      const priceOf = new Map(prods.map((x) => [x.id, Number(x.unitPrice)]));
-
-      const lines = input.items.map((i) => {
-        const unit = priceOf.get(i.productId)!;
-        return { productId: i.productId, quantity: i.quantity, unitPrice: money(unit), lineTotal: money(unit * i.quantity) };
-      });
-      const total = lines.reduce((s, l) => s + Number(l.lineTotal), 0);
-
-      const [seq] = await tx.update(t).set({ orderSeq: sql`${t.orderSeq} + 1` }).returning({ n: t.orderSeq });
-      const [order] = await tx
-        .insert(o)
-        .values({
-          tenantId: user.tenantId,
-          orderNumber: `WOS-${String(seq!.n).padStart(6, "0")}`,
-          customerId: input.customerId,
-          channel: input.channel,
-          deliveryDate: input.deliveryDate,
-          slot: input.slot,
-          notes: input.notes,
-          totalAmount: money(total),
-          createdBy: user.userId,
-        })
-        .returning();
-      await tx.insert(oi).values(lines.map((l) => ({ ...l, tenantId: user.tenantId, orderId: order!.id })));
-      await audit(tx, user, "create", "order", order!.id, { total });
-      return this.load(tx, order!.id, user);
+      const id = await this.insertOrder(tx, user.tenantId, user.userId, input);
+      await audit(tx, user, "create", "order", id);
+      return this.load(tx, id, user);
     });
+  }
+
+  /**
+   * Prices and numbers a new order inside an open tenant transaction. Used by staff,
+   * the customer app and repeat-delivery plans. `createdBy` is a staff user id or null.
+   */
+  async insertOrder(tx: Tx, tenantId: string, createdBy: string | null, input: OrderCreateInput & { recurringPlanId?: string }) {
+    const [customer] = await tx.select({ id: c.id, active: c.active }).from(c).where(eq(c.id, input.customerId));
+    if (!customer?.active) throw new UnprocessableEntityException("Customer not found or inactive");
+
+    const ids = [...new Set(input.items.map((i) => i.productId))];
+    const prods = await tx.select().from(p).where(and(inArray(p.id, ids), eq(p.active, true)));
+    if (prods.length !== ids.length) throw new UnprocessableEntityException("One or more products are unavailable");
+    const priceOf = new Map(prods.map((x) => [x.id, Number(x.unitPrice)]));
+
+    const lines = input.items.map((i) => {
+      const unit = priceOf.get(i.productId)!;
+      return { productId: i.productId, quantity: i.quantity, unitPrice: money(unit), lineTotal: money(unit * i.quantity) };
+    });
+    const total = lines.reduce((s, l) => s + Number(l.lineTotal), 0);
+
+    const [seq] = await tx.update(t).set({ orderSeq: sql`${t.orderSeq} + 1` }).returning({ n: t.orderSeq });
+    const [order] = await tx
+      .insert(o)
+      .values({
+        tenantId,
+        orderNumber: `WOS-${String(seq!.n).padStart(6, "0")}`,
+        customerId: input.customerId,
+        channel: input.channel,
+        deliveryDate: input.deliveryDate,
+        slot: input.slot,
+        notes: input.notes,
+        totalAmount: money(total),
+        recurringPlanId: input.recurringPlanId,
+        createdBy,
+      })
+      .returning();
+    await tx.insert(oi).values(lines.map((l) => ({ ...l, tenantId, orderId: order!.id })));
+    return order!.id;
+  }
+
+  /** Loads an order for a caller who is already inside a tenant transaction (customer app). */
+  loadIn(tx: Tx, id: string) {
+    return this.load(tx, id);
   }
 
   setStatus(user: AuthUser, id: string, status: OrderStatus, reason?: string) {

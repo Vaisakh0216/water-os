@@ -5,7 +5,7 @@ export const LANG_COOKIE = "wos_lang";
 
 const en = {
   appName: "Water OS",
-  nav: { overview: "Overview", customers: "Customers", orders: "Orders", dispatch: "Dispatch", bottles: "Bottle ledger" },
+  nav: { overview: "Overview", customers: "Customers", orders: "Orders", dispatch: "Dispatch", bottles: "Bottle ledger", messages: "Messages" },
   switchTo: "العربية",
   signOut: "Sign out",
   login: {
@@ -55,6 +55,26 @@ const en = {
     longitude: "Longitude",
     saveLocation: "Save location",
     openMap: "Open map",
+    plans: "Repeat deliveries",
+    plansNone: "No repeat deliveries. Customers set these up in the customer app.",
+    every: "Every",
+    weeks: "week(s)",
+    nextOn: "Next",
+    paused: "Paused",
+    weekdays: ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"],
+  },
+  messages: {
+    title: "Messages to customers",
+    hint: "WhatsApp messages sent by Water OS: sign-in codes (hidden here) and delivery codes when the van sets off.",
+    devNote: "No WhatsApp account is connected yet, so messages are recorded here but not delivered to phones.",
+    to: "To",
+    message: "Message",
+    status: "Status",
+    when: "When",
+    empty: "No messages yet.",
+    templates: { login_code: "Sign-in code", out_for_delivery: "On its way" } as Record<string, string>,
+    statuses: { queued: "Queued", sent: "Sent", failed: "Failed" },
+    demo: "Recorded (demo)",
   },
   types: { household: "Household", corporate: "Corporate", hotel: "Hotel", distributor: "Distributor" },
   orders: {
@@ -177,7 +197,7 @@ type Dict = typeof en;
 
 const ar: Dict = {
   appName: "Water OS",
-  nav: { overview: "نظرة عامة", customers: "العملاء", orders: "الطلبات", dispatch: "التوزيع", bottles: "سجل القوارير" },
+  nav: { overview: "نظرة عامة", customers: "العملاء", orders: "الطلبات", dispatch: "التوزيع", bottles: "سجل القوارير", messages: "الرسائل" },
   switchTo: "English",
   signOut: "تسجيل الخروج",
   login: {
@@ -227,6 +247,13 @@ const ar: Dict = {
     longitude: "خط الطول",
     saveLocation: "حفظ الموقع",
     openMap: "فتح الخريطة",
+    plans: "التوصيل المتكرر",
+    plansNone: "لا يوجد توصيل متكرر. يُعدّه العملاء من تطبيق العميل.",
+    every: "كل",
+    weeks: "أسبوع",
+    nextOn: "القادم",
+    paused: "متوقف",
+    weekdays: ["الأحد", "الاثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت"],
   },
   types: { household: "منزلي", corporate: "شركة", hotel: "فندق", distributor: "موزع" },
   orders: {
@@ -266,6 +293,19 @@ const ar: Dict = {
   statuses: { new: "جديد", scheduled: "مجدول", out_for_delivery: "في الطريق", delivered: "تم التوصيل", failed: "لم يتم", cancelled: "ملغى" },
   reasons: { customer_absent: "العميل غير متواجد", wrong_address: "عنوان خاطئ", refused: "رفض العميل", no_access: "لا يمكن دخول المبنى", other: "سبب آخر" },
   movements: { delivered_full: "تسليم ممتلئة", collected_empty: "استلام فارغة", damaged: "تالفة", lost: "مفقودة", adjustment: "تسوية" },
+  messages: {
+    title: "الرسائل إلى العملاء",
+    hint: "رسائل واتساب التي يرسلها Water OS: رموز الدخول (مخفية هنا) ورموز التوصيل عند انطلاق الشاحنة.",
+    devNote: "لم يتم ربط حساب واتساب بعد، لذلك تُسجل الرسائل هنا ولا تصل إلى الهواتف.",
+    to: "إلى",
+    message: "الرسالة",
+    status: "الحالة",
+    when: "الوقت",
+    empty: "لا توجد رسائل بعد.",
+    templates: { login_code: "رمز الدخول", out_for_delivery: "في الطريق" },
+    statuses: { queued: "في الانتظار", sent: "أُرسلت", failed: "فشلت" },
+    demo: "مسجلة (عرض)",
+  },
   stock: {
     title: "مخزون الشاحنة",
     product: "المنتج",
