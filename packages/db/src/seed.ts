@@ -172,6 +172,24 @@ async function seedLocations(db: Database, slug: string) {
   });
 }
 
+/** Extra sizes for the customer app catalog. Adds any SKU a tenant doesn't have yet. */
+const CATALOG = [
+  { sku: "BTL-5L", name: "5 L bottle", nameAr: "قارورة 5 لتر", sizeLitres: "5", isReturnable: false, unitPrice: "6.00", depositAmount: "0" },
+  { sku: "CTN-500MLx24", name: "500 ml bottles, pack of 24", nameAr: "عبوات 500 مل × 24", sizeLitres: "12", isReturnable: false, unitPrice: "18.00", depositAmount: "0" },
+  { sku: "CTN-200MLx48", name: "200 ml cups, box of 48", nameAr: "أكواب 200 مل × 48", sizeLitres: "9.6", isReturnable: false, unitPrice: "16.00", depositAmount: "0" },
+];
+
+async function seedCatalog(db: Database, slug: string) {
+  await db.transaction(async (tx: Tx) => {
+    const [tenant] = await tx.select().from(s.tenants).where(sql`${s.tenants.slug} = ${slug}`);
+    if (!tenant) return;
+    await tx.execute(sql`select set_config('app.tenant_id', ${tenant.id}, true)`);
+    const have = new Set((await tx.select({ sku: s.products.sku }).from(s.products).where(sql`${s.products.tenantId} = ${tenant.id}`)).map((r) => r.sku));
+    const add = CATALOG.filter((p) => !have.has(p.sku)).map((p) => ({ ...p, tenantId: tenant.id }));
+    if (add.length) await tx.insert(s.products).values(add);
+  });
+}
+
 const pool = createPool(url, 1);
 const db = createDb(pool);
 await seedTenant(db, "saraab", "Saraab Water Co.", "شركة سراب للمياه", "large");
@@ -180,5 +198,7 @@ await seedDispatch(db, "saraab");
 await seedDispatch(db, "nahr");
 await seedLocations(db, "saraab");
 await seedLocations(db, "nahr");
+await seedCatalog(db, "saraab");
+await seedCatalog(db, "nahr");
 await pool.end();
 console.log(`Done. Log in with owner@saraab.test / ${DEMO_PASSWORD}`);
