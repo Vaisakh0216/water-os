@@ -5,7 +5,7 @@ export const API_URL = import.meta.env.VITE_API_URL ?? "http://localhost:4000";
 export const TENANT = import.meta.env.VITE_TENANT ?? "saraab";
 
 export interface Session { token: string; name: string; nameAr: string | null; tenant: string; tenantAr: string | null }
-export interface Product { id: string; sku: string; name: string; nameAr: string | null; isReturnable: boolean; unitPrice: string; depositAmount: string }
+export interface Product { id: string; sku: string; name: string; nameAr: string | null; sizeLitres: string; isReturnable: boolean; unitPrice: string; depositAmount: string }
 export interface MyOrder {
   id: string; orderNumber: string; status: OrderStatus; channel: OrderChannel; deliveryDate: string; slot: string | null; totalAmount: string;
   deliveryOtp?: string; recurringPlanId: string | null; items: { productId: string; product: string; productAr: string | null; quantity: number }[];
@@ -47,3 +47,11 @@ export async function request<T>(path: string, init: { method?: string; body?: u
 export function uaeDate(offsetDays = 0) {
   return new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Dubai" }).format(new Date(Date.now() + offsetDays * 86400_000));
 }
+
+/** The basket, kept on the phone until checkout: product id → quantity. */
+export type Cart = Record<string, number>;
+const CART_KEY = "wos-customer-cart";
+export const cartStore = {
+  get: (): Cart => JSON.parse(localStorage.getItem(CART_KEY) ?? "{}"),
+  set: (c: Cart) => localStorage.setItem(CART_KEY, JSON.stringify(c)),
+};
