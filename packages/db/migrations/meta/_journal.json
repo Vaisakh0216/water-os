@@ -43,6 +43,20 @@
       "when": 1797850071685,
       "tag": "0005_van_stock_photos_rls",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1797850777715,
+      "tag": "0006_customer_app",
+      "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1797850778628,
+      "tag": "0007_customer_app_rls",
+      "breakpoints": true
     }
   ]
 }

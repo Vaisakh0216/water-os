@@ -18,6 +18,8 @@ export const movementTypeEnum = pgEnum("bottle_movement_type", MOVEMENT_TYPES);
 export const routeStatusEnum = pgEnum("route_status", ROUTE_STATUSES);
 export const failureReasonEnum = pgEnum("failure_reason", FAILURE_REASONS);
 export const vanStockKindEnum = pgEnum("van_stock_kind", ["loaded", "delivered"]);
+export const messageChannelEnum = pgEnum("message_channel", ["whatsapp", "sms"]);
+export const messageStatusEnum = pgEnum("message_status", ["queued", "sent", "failed"]);
 export const deliveryOutcomeEnum = pgEnum("delivery_outcome", ["delivered", "failed"]);
 
 const id = () => uuid("id").primaryKey().default(sql`gen_random_uuid()`);
@@ -125,6 +127,8 @@ export const orders = pgTable(
     /** 4-digit code sent to the customer; the driver enters it at the door. Never sent to driver endpoints. */
     deliveryOtp: text("delivery_otp").notNull().default(sql`lpad((floor(random() * 10000))::int::text, 4, '0')`),
     deliveredAt: timestamp("delivered_at", { withTimezone: true }),
+    /** Set when the order was generated from a repeat-delivery plan. One order per plan per day. */
+    recurringPlanId: uuid("recurring_plan_id"),
     createdBy: uuid("created_by").references(() => users.id),
     createdAt: createdAt(),
   },
@@ -132,6 +136,7 @@ export const orders = pgTable(
     uniqueIndex("orders_tenant_number_uq").on(t.tenantId, t.orderNumber),
     index("orders_tenant_date_idx").on(t.tenantId, t.deliveryDate),
     index("orders_tenant_customer_idx").on(t.tenantId, t.customerId),
+    uniqueIndex("orders_plan_date_uq").on(t.tenantId, t.recurringPlanId, t.deliveryDate),
   ],
 );
 
@@ -332,4 +337,62 @@ export const deliveryPhotos = pgTable(
     uniqueIndex("delivery_photos_tenant_idem_uq").on(t.tenantId, t.idempotencyKey),
     index("delivery_photos_order_idx").on(t.orderId),
   ],
+);
+
+/** One-time sign-in codes for the customer app. Only a hash of the code is kept. */
+export const customerLoginCodes = pgTable(
+  "customer_login_codes",
+  {
+    id: id(),
+    tenantId: tenantId(),
+    customerId: uuid("customer_id").notNull().references(() => customers.id, { onDelete: "cascade" }),
+    codeHash: text("code_hash").notNull(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    attempts: integer("attempts").notNull().default(0),
+    usedAt: timestamp("used_at", { withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (t) => [index("customer_login_codes_customer_idx").on(t.tenantId, t.customerId, t.createdAt)],
+);
+
+/** Repeat delivery plans set up by customers (or by staff for them). */
+export const recurringPlans = pgTable(
+  "recurring_plans",
+  {
+    id: id(),
+    tenantId: tenantId(),
+    customerId: uuid("customer_id").notNull().references(() => customers.id),
+    productId: uuid("product_id").notNull().references(() => products.id),
+    quantity: integer("quantity").notNull(),
+    everyWeeks: integer("every_weeks").notNull(),
+    /** 0 = Sunday ... 6 = Saturday. */
+    weekday: integer("weekday").notNull(),
+    slot: text("slot"),
+    /** The next day an order will be created for. */
+    nextDate: date("next_date").notNull(),
+    active: boolean("active").notNull().default(true),
+    createdAt: createdAt(),
+  },
+  (t) => [index("recurring_plans_due_idx").on(t.tenantId, t.active, t.nextDate)],
+);
+
+/** Messages sent to customers (WhatsApp or SMS). Bodies with sign-in codes are stored masked. */
+export const outboundMessages = pgTable(
+  "outbound_messages",
+  {
+    id: id(),
+    tenantId: tenantId(),
+    customerId: uuid("customer_id").references(() => customers.id),
+    orderId: uuid("order_id").references(() => orders.id),
+    channel: messageChannelEnum("channel").notNull(),
+    toPhone: text("to_phone").notNull(),
+    template: text("template").notNull(),
+    body: text("body").notNull(),
+    status: messageStatusEnum("status").notNull().default("queued"),
+    providerRef: text("provider_ref"),
+    error: text("error"),
+    sentAt: timestamp("sent_at", { withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (t) => [index("outbound_messages_tenant_created_idx").on(t.tenantId, t.createdAt)],
 );

@@ -92,7 +92,7 @@ export default async function DispatchPage({ searchParams }: { searchParams: Pro
                   <input type="checkbox" name="orderId" value={o.id} className="size-5 accent-ink" />
                   <span className="min-w-0 flex-1">
                     <b className="block truncate">{pick(lang, o.customer, o.customerAr)}</b>
-                    <span className="text-xs text-mute">{o.orderNumber} · {o.area ?? "—"}{o.slot ? ` · ${o.slot}` : ""}</span>
+                    <span className="text-xs text-mute">{o.orderNumber} · {o.area ?? "—"}{o.slot && <> · <bdi dir="ltr">{o.slot}</bdi></>}</span>
                   </span>
                   {o.status === "failed" && <StatusTag status="failed" label={t.statuses.failed} />}
                   <b className="tabular-nums">{fmtNumber(lang, o.quantity)}</b>

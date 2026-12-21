@@ -55,6 +55,20 @@ export default async function CustomerPage({ params, searchParams }: { params: P
         </form>
       </div>
 
+      <section className="card">
+        <h2 className="mb-3 text-lg font-bold">{t.customers.plans}</h2>
+        {c.plans.length === 0 ? <p className="text-sm text-mute">{t.customers.plansNone}</p> : (
+          <ul className="grid gap-2">
+            {c.plans.map((p) => (
+              <li key={p.id} className="flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-surface px-4 py-3 text-sm">
+                <span><b>{p.quantity} × {pick(lang, p.product, p.productAr)}</b> · {t.customers.every} {p.everyWeeks} {t.customers.weeks} · {t.customers.weekdays[p.weekday]}{p.slot && <> · <bdi dir="ltr">{p.slot}</bdi></>}</span>
+                <span className={`tag ${p.active ? "bg-sun" : ""}`}>{p.active ? `${t.customers.nextOn}: ${p.nextDate}` : t.customers.paused}</span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+
       <div className="grid gap-5 lg:grid-cols-2">
         <section className="card">
           <h2 className="mb-3 text-lg font-bold">{t.customers.recentOrders}</h2>

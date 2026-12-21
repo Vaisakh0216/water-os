@@ -34,7 +34,7 @@ export default async function OrderPage({ params, searchParams }: { params: Prom
       <PageTitle action={<StatusTag status={o.status} label={t.statuses[o.status]} />}>{o.orderNumber}</PageTitle>
       <p className="-mt-3 text-mute">
         <Link href={`/customers/${o.customer.id}`} className="font-semibold text-ink hover:underline">{pick(lang, o.customer.name, o.customer.nameAr)}</Link>
-        {" · "}{o.customer.address} · {o.deliveryDate}{o.slot ? ` · ${o.slot}` : ""} · {t.channels[o.channel]}
+        {" · "}{o.customer.address} · {o.deliveryDate}{o.slot && <> · <bdi dir="ltr">{o.slot}</bdi></>} · {t.channels[o.channel]}
       </p>
       <ErrorNote message={error} />
 

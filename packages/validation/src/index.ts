@@ -198,3 +198,56 @@ export const photoUploadSchema = z.object({
   takenAt: z.string().datetime({ offset: true }).optional(),
 });
 export type PhotoUploadInput = z.infer<typeof photoUploadSchema>;
+
+/* ---------- Customer app ---------- */
+
+/** UAE mobile numbers in any common form: +971 50 123 4567, 00971501234567, 050 123 4567. */
+export const phoneSchema = z.string().trim().regex(/^\+?[0-9 ()-]{7,20}$/, "Enter a valid phone number");
+
+/** Normalises a phone number to digits with the country code, e.g. "971501234567". Mirrors normalise_phone() in the database. */
+export function normalisePhone(raw: string) {
+  let d = raw.replace(/\D/g, "");
+  if (d.startsWith("00")) d = d.slice(2);
+  else if (d.startsWith("0")) d = `971${d.slice(1)}`;
+  return d;
+}
+
+export const customerCodeRequestSchema = z.object({
+  tenant: z.string().trim().min(1).max(64),
+  phone: phoneSchema,
+});
+export type CustomerCodeRequestInput = z.infer<typeof customerCodeRequestSchema>;
+
+export const customerCodeVerifySchema = customerCodeRequestSchema.extend({
+  code: z.string().trim().regex(/^\d{6}$/, "Enter the 6-digit code"),
+});
+export type CustomerCodeVerifyInput = z.infer<typeof customerCodeVerifySchema>;
+
+/** An order placed by the signed-in customer. The customer comes from the sign-in, never from the body. */
+export const myOrderCreateSchema = z.object({
+  deliveryDate: isoDate,
+  slot: z.string().trim().max(40).optional(),
+  notes: z.string().trim().max(500).optional(),
+  items: z
+    .array(z.object({ productId: z.string().uuid(), quantity: z.coerce.number().int().min(1).max(500) }))
+    .min(1),
+});
+export type MyOrderCreateInput = z.infer<typeof myOrderCreateSchema>;
+
+/** Repeat delivery: the same products every 1, 2 or 4 weeks on a weekday (0 = Sunday). */
+export const planCreateSchema = z.object({
+  productId: z.string().uuid(),
+  quantity: z.coerce.number().int().min(1).max(500),
+  everyWeeks: z.coerce.number().int().refine((n) => [1, 2, 4].includes(n), "Choose every 1, 2 or 4 weeks"),
+  weekday: z.coerce.number().int().min(0).max(6),
+  slot: z.string().trim().max(40).optional(),
+});
+export type PlanCreateInput = z.infer<typeof planCreateSchema>;
+
+export const planUpdateSchema = z.object({
+  quantity: z.coerce.number().int().min(1).max(500).optional(),
+  active: z.boolean().optional(),
+});
+export type PlanUpdateInput = z.infer<typeof planUpdateSchema>;
+
+export const DELIVERY_SLOTS = ["8-10", "10-12", "12-14", "14-16", "16-18"] as const;
