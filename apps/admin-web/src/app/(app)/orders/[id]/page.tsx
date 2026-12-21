@@ -68,6 +68,28 @@ export default async function OrderPage({ params, searchParams }: { params: Prom
         </section>
 
         <div className="grid content-start gap-5">
+          {canDeliver && o.deliveryOtp && (
+            <section className="card">
+              <h2 className="text-sm font-semibold text-mute">{t.orders.otp}</h2>
+              <p className="my-1 text-4xl font-bold tracking-[0.3em]" dir="ltr">{o.deliveryOtp}</p>
+              <p className="text-xs text-mute">{t.orders.otpHint}</p>
+            </section>
+          )}
+          {o.proofs.map((p) => (
+            <section key={p.id} className={`rounded-[24px] p-5 ${p.outcome === "delivered" ? "bg-ok-soft" : "bg-bad-soft"}`}>
+              <h2 className="mb-2 font-bold">{t.orders.proof} · {t.statuses[p.outcome]}</h2>
+              <ul className="grid gap-1 text-sm">
+                {p.failureReason && <li>{t.orders.reason}: {t.reasons[p.failureReason as keyof typeof t.reasons] ?? p.failureReason}{p.note ? ` · ${p.note}` : ""}</li>}
+                {p.otpVerified && <li>✓ {t.orders.otpOk}</li>}
+                {p.customerCodeScanned && <li>✓ {t.orders.qrOk}</li>}
+                {p.recipientName && <li>{p.recipientName}</li>}
+                <li className="text-mute">{new Date(p.createdAt).toLocaleString(lang === "ar" ? "ar-AE-u-nu-latn" : "en-AE", { dateStyle: "medium", timeStyle: "short" })}</li>
+                {p.latitude && p.longitude && (
+                  <li><a className="font-semibold underline" target="_blank" rel="noreferrer" href={`https://www.google.com/maps?q=${p.latitude},${p.longitude}`}>{t.orders.map}</a></li>
+                )}
+              </ul>
+            </section>
+          ))}
           {canDeliver && (
             <form action={deliverAction} className="grid gap-3 rounded-[24px] bg-sun p-5">
               <h2 className="text-lg font-bold">{t.orders.deliver}</h2>
