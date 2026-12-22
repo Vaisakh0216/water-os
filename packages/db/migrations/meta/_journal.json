@@ -64,6 +64,13 @@
       "when": 1797856401158,
       "tag": "0008_product_images",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1797953009527,
+      "tag": "0009_user_phone",
+      "breakpoints": true
     }
   ]
 }

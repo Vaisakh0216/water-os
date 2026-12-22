@@ -1,6 +1,6 @@
-import { Body, Controller, Delete, Get, HttpCode, Inject, Param, ParseUUIDPipe, Post, Query } from "@nestjs/common";
-import { routeCreateSchema, routeListQuerySchema, routeOrdersSchema, vanLoadSchema, vanReconcileSchema } from "@water-os/validation";
-import type { RouteCreateInput, RouteOrdersInput, VanLoadInput, VanReconcileInput } from "@water-os/validation";
+import { Body, Controller, Delete, Get, HttpCode, Inject, Param, ParseUUIDPipe, Patch, Post, Query } from "@nestjs/common";
+import { routeCreateSchema, routeListQuerySchema, routeOrdersSchema, stopCancelSchema, stopCreateSchema, stopUpdateSchema, vanLoadSchema, vanReconcileSchema } from "@water-os/validation";
+import type { RouteCreateInput, RouteOrdersInput, StopCancelInput, StopCreateInput, StopUpdateInput, VanLoadInput, VanReconcileInput } from "@water-os/validation";
 import type { z } from "zod";
 import { CurrentUser, Roles, type AuthUser } from "../common/auth-context.js";
 import { ZodPipe } from "../common/zod.pipe.js";
@@ -34,6 +34,37 @@ export class RoutesController {
   @Roles("manager", "dispatcher")
   unassign(@CurrentUser() user: AuthUser, @Param("id", ParseUUIDPipe) id: string, @Param("orderId", ParseUUIDPipe) orderId: string) {
     return this.svc.unassign(user, id, orderId);
+  }
+
+  /** Creates a new order for the route's day and adds it as a stop. */
+  @Post(":id/stops")
+  @Roles("manager", "dispatcher")
+  addStop(@CurrentUser() user: AuthUser, @Param("id", ParseUUIDPipe) id: string, @Body(new ZodPipe(stopCreateSchema)) body: StopCreateInput) {
+    return this.svc.addStop(user, id, body);
+  }
+
+  @Patch(":id/stops/:orderId")
+  @Roles("manager", "dispatcher")
+  updateStop(
+    @CurrentUser() user: AuthUser,
+    @Param("id", ParseUUIDPipe) id: string,
+    @Param("orderId", ParseUUIDPipe) orderId: string,
+    @Body(new ZodPipe(stopUpdateSchema)) body: StopUpdateInput,
+  ) {
+    return this.svc.updateStop(user, id, orderId, body);
+  }
+
+  /** Deletes a stop for good: cancels its order. To only take it off the route, use DELETE :id/orders/:orderId. */
+  @Post(":id/stops/:orderId/cancel")
+  @HttpCode(200)
+  @Roles("manager", "dispatcher")
+  cancelStop(
+    @CurrentUser() user: AuthUser,
+    @Param("id", ParseUUIDPipe) id: string,
+    @Param("orderId", ParseUUIDPipe) orderId: string,
+    @Body(new ZodPipe(stopCancelSchema)) body: StopCancelInput,
+  ) {
+    return this.svc.cancelStop(user, id, orderId, body.reason);
   }
 
   @Post(":id/sequence")
