@@ -144,16 +144,7 @@ export class OrdersService {
     const [customer] = await tx.select({ id: c.id, active: c.active }).from(c).where(eq(c.id, input.customerId));
     if (!customer?.active) throw new UnprocessableEntityException("Customer not found or inactive");
 
-    const ids = [...new Set(input.items.map((i) => i.productId))];
-    const prods = await tx.select().from(p).where(and(inArray(p.id, ids), eq(p.active, true)));
-    if (prods.length !== ids.length) throw new UnprocessableEntityException("One or more products are unavailable");
-    const priceOf = new Map(prods.map((x) => [x.id, Number(x.unitPrice)]));
-
-    const lines = input.items.map((i) => {
-      const unit = priceOf.get(i.productId)!;
-      return { productId: i.productId, quantity: i.quantity, unitPrice: money(unit), lineTotal: money(unit * i.quantity) };
-    });
-    const total = lines.reduce((s, l) => s + Number(l.lineTotal), 0);
+    const { lines, total } = await this.priceLines(tx, input.items);
 
     const [seq] = await tx.update(t).set({ orderSeq: sql`${t.orderSeq} + 1` }).returning({ n: t.orderSeq });
     const [order] = await tx
@@ -173,6 +164,27 @@ export class OrdersService {
       .returning();
     await tx.insert(oi).values(lines.map((l) => ({ ...l, tenantId, orderId: order!.id })));
     return order!.id;
+  }
+
+  /** Prices order lines at today's product prices. Every product must be active. */
+  async priceLines(tx: Tx, items: { productId: string; quantity: number }[]) {
+    const ids = [...new Set(items.map((i) => i.productId))];
+    const prods = await tx.select().from(p).where(and(inArray(p.id, ids), eq(p.active, true)));
+    if (prods.length !== ids.length) throw new UnprocessableEntityException("One or more products are unavailable");
+    const priceOf = new Map(prods.map((x) => [x.id, Number(x.unitPrice)]));
+    const lines = items.map((i) => {
+      const unit = priceOf.get(i.productId)!;
+      return { productId: i.productId, quantity: i.quantity, unitPrice: money(unit), lineTotal: money(unit * i.quantity) };
+    });
+    return { lines, total: lines.reduce((s, l) => s + Number(l.lineTotal), 0) };
+  }
+
+  /** Replaces an order's lines and total, inside an open tenant transaction. */
+  async replaceLines(tx: Tx, tenantId: string, orderId: string, items: { productId: string; quantity: number }[]) {
+    const { lines, total } = await this.priceLines(tx, items);
+    await tx.delete(oi).where(eq(oi.orderId, orderId));
+    await tx.insert(oi).values(lines.map((l) => ({ ...l, tenantId, orderId })));
+    await tx.update(o).set({ totalAmount: money(total) }).where(eq(o.id, orderId));
   }
 
   /** Loads an order for a caller who is already inside a tenant transaction (customer app). */

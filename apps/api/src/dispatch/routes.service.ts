@@ -1,11 +1,12 @@
 import { ConflictException, ForbiddenException, Inject, Injectable, NotFoundException, UnprocessableEntityException } from "@nestjs/common";
 import { and, asc, eq, inArray, notInArray, sql } from "drizzle-orm";
 import { schema } from "@water-os/db";
-import { normalisePhone, type RouteCreateInput, type VanLoadInput, type VanReconcileInput } from "@water-os/validation";
+import { normalisePhone, type RouteCreateInput, type StopCreateInput, type StopUpdateInput, type VanLoadInput, type VanReconcileInput } from "@water-os/validation";
 import { audit } from "../common/audit.js";
 import type { AuthUser } from "../common/auth-context.js";
 import { TenantDb, type Tx } from "../db/db.module.js";
 import { MessagesService } from "../messaging/messages.js";
+import { OrdersService } from "../orders/orders.service.js";
 import { planRoute, routeKm, type PlanStop, type Point } from "./optimise.js";
 
 const {
@@ -26,6 +27,7 @@ export class RoutesService {
   constructor(
     @Inject(TenantDb) private readonly tdb: TenantDb,
     @Inject(MessagesService) private readonly messages: MessagesService,
+    @Inject(OrdersService) private readonly orders: OrdersService,
   ) {}
 
   /** Routes for a day with their load, plus that day's orders not yet on a route. */
@@ -176,6 +178,121 @@ export class RoutesService {
       await audit(tx, user, "reorder", "route", id, { orderIds });
       return { ok: true };
     });
+  }
+
+  /**
+   * Adds a brand-new stop: creates the order for the route's day and puts it on the
+   * route, at the end or at `position`. On a started route the customer gets the
+   * delivery code straight away, as they would have when the van left.
+   */
+  async addStop(user: AuthUser, id: string, input: StopCreateInput) {
+    const result = await this.tdb.withTenant(user.tenantId, async (tx) => {
+      const { route, capacity } = await this.loadRoute(tx, id);
+      if (route.status === "completed") throw new ConflictException("Route is completed");
+      const orderId = await this.orders.insertOrder(tx, user.tenantId, user.userId, {
+        customerId: input.customerId, channel: input.channel, deliveryDate: route.routeDate, slot: input.slot || undefined, notes: input.notes || undefined, items: input.items,
+      });
+      const adding = input.items.reduce((n, i) => n + i.quantity, 0);
+      const load = await this.loadOf(tx, id);
+      if (load + adding > capacity) throw new UnprocessableEntityException(`Van capacity is ${capacity}; this would load ${load + adding}`);
+      const [seq] = await tx.select({ n: sql<number>`coalesce(max(${rs.sequence}),0)::int` }).from(rs).where(eq(rs.routeId, id));
+      await tx.insert(rs).values({ tenantId: user.tenantId, routeId: id, orderId, sequence: (seq?.n ?? 0) + 1 });
+      const going = route.status === "in_progress";
+      const [order] = await tx
+        .update(o)
+        .set({ status: going ? "out_for_delivery" : "scheduled" })
+        .where(eq(o.id, orderId))
+        .returning({ id: o.id, number: o.orderNumber, customerId: o.customerId, otp: o.deliveryOtp });
+      if (input.position) await this.placeAt(tx, id, orderId, input.position);
+      await audit(tx, user, "add_stop", "route", id, { orderId, position: input.position ?? null });
+      if (!going) return { orderId, orderNumber: order!.number, notify: null };
+      const [person] = await tx.select({ phone: c.phone }).from(c).where(eq(c.id, order!.customerId));
+      const [tenant] = await tx.select({ name: schema.tenants.name }).from(schema.tenants);
+      return { orderId, orderNumber: order!.number, notify: { ...order!, phone: person!.phone, tenant: tenant!.name } };
+    });
+    const n = result.notify;
+    if (n) {
+      await this.messages.send(user.tenantId, {
+        channel: "whatsapp", to: normalisePhone(n.phone), template: "out_for_delivery", customerId: n.customerId, orderId: n.id,
+        body: `${n.tenant}: your water (${n.number}) is on its way today. Give the driver this code when it arrives: ${n.otp}`,
+      });
+    }
+    return { orderId: result.orderId, orderNumber: result.orderNumber };
+  }
+
+  /** Changes an open stop: slot, note, items (re-priced, within van capacity) or its place on the route. */
+  updateStop(user: AuthUser, id: string, orderId: string, input: StopUpdateInput) {
+    return this.tdb.withTenant(user.tenantId, async (tx) => {
+      const { route, capacity } = await this.loadRoute(tx, id);
+      if (route.status === "completed") throw new ConflictException("Route is completed");
+      const stop = await this.openStop(tx, id, orderId);
+      if (input.items) {
+        const adding = input.items.reduce((n, i) => n + i.quantity, 0);
+        const others = (await this.loadOf(tx, id)) - stop.quantity;
+        if (others + adding > capacity) throw new UnprocessableEntityException(`Van capacity is ${capacity}; this would load ${others + adding}`);
+        await this.orders.replaceLines(tx, user.tenantId, orderId, input.items);
+      }
+      const set: { slot?: string | null; notes?: string | null } = {};
+      if (input.slot !== undefined) set.slot = input.slot || null;
+      if (input.notes !== undefined) set.notes = input.notes || null;
+      if (Object.keys(set).length) await tx.update(o).set(set).where(eq(o.id, orderId));
+      if (input.position) await this.placeAt(tx, id, orderId, input.position);
+      await audit(tx, user, "edit_stop", "route", id, { orderId, ...input });
+      return { ok: true };
+    });
+  }
+
+  /** Deletes a stop: the order is cancelled with a reason and leaves the route. Delivered stops stay. */
+  cancelStop(user: AuthUser, id: string, orderId: string, reason: string) {
+    return this.tdb.withTenant(user.tenantId, async (tx) => {
+      const { route } = await this.loadRoute(tx, id);
+      if (route.status === "completed") throw new ConflictException("Route is completed");
+      const [stop] = await tx
+        .select({ id: rs.id, status: o.status })
+        .from(rs)
+        .innerJoin(o, eq(o.id, rs.orderId))
+        .where(and(eq(rs.routeId, id), eq(rs.orderId, orderId)))
+        .for("update", { of: o });
+      if (!stop) throw new NotFoundException("Order is not on this route");
+      if (stop.status === "delivered") throw new ConflictException("Delivered orders stay on their route");
+      await tx.delete(rs).where(eq(rs.id, stop.id));
+      await tx.update(o).set({ status: "cancelled", statusReason: reason }).where(eq(o.id, orderId));
+      await this.renumber(tx, id);
+      await audit(tx, user, "cancel_stop", "route", id, { orderId, from: stop.status, reason });
+      return { cancelled: orderId };
+    });
+  }
+
+  /** A stop that can still be changed: on this route and not delivered, failed or cancelled. */
+  private async openStop(tx: Tx, routeId: string, orderId: string) {
+    const [stop] = await tx
+      .select({ status: o.status, quantity: qtyOf })
+      .from(rs)
+      .innerJoin(o, eq(o.id, rs.orderId))
+      .where(and(eq(rs.routeId, routeId), eq(rs.orderId, orderId)))
+      .for("update", { of: o });
+    if (!stop) throw new NotFoundException("Order is not on this route");
+    if (isDone(stop.status)) throw new ConflictException(`This stop is ${stop.status} and can't be changed`);
+    return stop;
+  }
+
+  /** Bottles currently planned on a route. */
+  private async loadOf(tx: Tx, routeId: string) {
+    const [row] = await tx
+      .select({ load: sql<number>`coalesce(sum(${oi.quantity}),0)::int` })
+      .from(rs)
+      .leftJoin(oi, eq(oi.orderId, rs.orderId))
+      .where(eq(rs.routeId, routeId));
+    return row?.load ?? 0;
+  }
+
+  /** Moves one stop to a 1-based position (clamped to the route) and renumbers the rest. */
+  private async placeAt(tx: Tx, routeId: string, orderId: string, position: number) {
+    const stops = await tx.select({ id: rs.id, orderId: rs.orderId }).from(rs).where(eq(rs.routeId, routeId)).orderBy(asc(rs.sequence));
+    const moving = stops.find((s) => s.orderId === orderId)!;
+    const rest = stops.filter((s) => s !== moving);
+    rest.splice(Math.min(Math.max(position, 1), stops.length) - 1, 0, moving);
+    for (const [i, s] of rest.entries()) await tx.update(rs).set({ sequence: i + 1 }).where(eq(rs.id, s.id));
   }
 
   private async renumber(tx: Tx, id: string) {

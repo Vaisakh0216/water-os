@@ -45,6 +45,8 @@ export const users = pgTable(
     name: text("name").notNull(),
     passwordHash: text("password_hash").notNull(),
     role: roleEnum("role").notNull(),
+    /** Contact number, mainly for drivers so dispatch can call them. */
+    phone: text("phone"),
     active: boolean("active").notNull().default(true),
     createdAt: createdAt(),
   },

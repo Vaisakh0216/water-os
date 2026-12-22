@@ -17,6 +17,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     { href: "/customers", label: t.nav.customers, icon: "users" },
     { href: "/orders", label: t.nav.orders, icon: "orders" },
     { href: "/dispatch", label: t.nav.dispatch, icon: "truck" },
+    ...(me.user.role === "finance" ? [] : [{ href: "/drivers", label: t.nav.drivers, icon: "wheel" as const }]),
     { href: "/products", label: t.nav.products, icon: "box" },
     { href: "/bottles", label: t.nav.bottles, icon: "bottle" },
     { href: "/messages", label: t.nav.messages, icon: "message" },

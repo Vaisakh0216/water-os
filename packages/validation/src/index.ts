@@ -90,6 +90,37 @@ export const orderCreateSchema = z.object({
 });
 export type OrderCreateInput = z.infer<typeof orderCreateSchema>;
 
+const orderItemsField = z
+  .array(z.object({ productId: z.string().uuid(), quantity: z.coerce.number().int().min(1).max(10000) }))
+  .min(1);
+
+/** Dispatch adds a new stop straight onto a route: a new order for the route's day. position is 1-based; default is the end. */
+export const stopCreateSchema = z.object({
+  customerId: z.string().uuid(),
+  channel: z.enum(ORDER_CHANNELS).default("manual"),
+  slot: z.string().trim().max(40).optional(),
+  notes: z.string().trim().max(1000).optional(),
+  items: orderItemsField,
+  position: z.coerce.number().int().min(1).optional(),
+});
+export type StopCreateInput = z.infer<typeof stopCreateSchema>;
+
+/** Changes an open stop: its slot, note, items (re-priced) or place in the route. An empty slot or note clears it. */
+export const stopUpdateSchema = z
+  .object({
+    slot: z.string().trim().max(40),
+    notes: z.string().trim().max(1000),
+    items: orderItemsField,
+    position: z.coerce.number().int().min(1),
+  })
+  .partial()
+  .refine((v) => Object.keys(v).length > 0, "Nothing to change");
+export type StopUpdateInput = z.infer<typeof stopUpdateSchema>;
+
+/** Deletes a stop for good: the order is cancelled and taken off the route. */
+export const stopCancelSchema = z.object({ reason: z.string().trim().min(1).max(300) });
+export type StopCancelInput = z.infer<typeof stopCancelSchema>;
+
 export const orderListQuerySchema = paginationSchema.extend({
   status: z.enum(ORDER_STATUSES).optional(),
   deliveryDate: isoDate.optional(),
@@ -165,6 +196,35 @@ export const vehicleCreateSchema = z.object({
   capacity: z.coerce.number().int().min(1).max(5000),
 });
 export type VehicleCreateInput = z.infer<typeof vehicleCreateSchema>;
+
+const phoneField = z.string().trim().regex(/^\+?[0-9 ]{7,20}$/, "Enter a valid phone number");
+const passwordField = z.string().min(8, "Use at least 8 characters").max(200);
+
+/** A manager adds a driver account. Drivers sign in to the driver app with the company ID, email and password. */
+export const driverCreateSchema = z.object({
+  name: z.string().trim().min(1).max(200),
+  email: z.string().trim().toLowerCase().email(),
+  phone: phoneField.optional(),
+  password: passwordField,
+});
+export type DriverCreateInput = z.infer<typeof driverCreateSchema>;
+
+/** Drivers are never deleted (their routes and deliveries keep pointing at them); set active: false instead. */
+export const driverUpdateSchema = z
+  .object({
+    name: z.string().trim().min(1).max(200),
+    email: z.string().trim().toLowerCase().email(),
+    phone: z.union([phoneField, z.literal("")]),
+    active: z.boolean(),
+  })
+  .partial()
+  .refine((v) => Object.keys(v).length > 0, "Nothing to change");
+export type DriverUpdateInput = z.infer<typeof driverUpdateSchema>;
+
+export const passwordResetSchema = z.object({ password: passwordField });
+export type PasswordResetInput = z.infer<typeof passwordResetSchema>;
+
+export const driverListQuerySchema = z.object({ status: z.enum(["active", "all"]).default("active") });
 
 export const routeCreateSchema = z.object({
   routeDate: isoDate,

@@ -2,7 +2,10 @@ import Link from "next/link";
 import type { OrderStatus, RouteStatus } from "@water-os/validation";
 import { ErrorNote, PageTitle, StatusTag } from "@/components/ui";
 import { api } from "@/lib/api";
+import type { CustomerRow, OrderDetail, Page, Product } from "@/lib/types";
+import { Icon } from "@water-os/ui";
 import { fmtNumber, getDict, pick } from "@/lib/i18n";
+import { AddStopForm, EditStopForm } from "./stop-forms";
 import { assignAction, createRouteAction, createVanAction, moveAction, optimiseAction, startRouteAction, unassignAction } from "./actions";
 
 interface Stop { id: string; sequence: number; orderId: string; orderNumber: string; status: OrderStatus; slot: string | null; customer: string; customerAr: string | null; area: string | null; quantity: number }
@@ -17,17 +20,30 @@ function today() {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 }
 
-type SP = { date?: string; newRoute?: string; newVan?: string; error?: string; optimised?: string };
+type SP = { date?: string; newRoute?: string; newVan?: string; error?: string; optimised?: string; addStop?: string; editStop?: string; done?: string };
+const DONE = ["stopAdded", "stopSaved", "stopDeleted"] as const;
+const isOpen = (s: OrderStatus) => !["delivered", "failed", "cancelled"].includes(s);
 
 export default async function DispatchPage({ searchParams }: { searchParams: Promise<SP> }) {
-  const { lang, t } = await getDict();
+  const dict = await getDict();
+  const { lang, t } = dict;
   const sp = await searchParams;
+  const uuid = /^[0-9a-f-]{36}$/i;
+  const addStop = uuid.test(sp.addStop ?? "") ? sp.addStop : undefined;
+  const editStop = uuid.test(sp.editStop ?? "") ? sp.editStop : undefined;
   const date = /^\d{4}-\d{2}-\d{2}$/.test(sp.date ?? "") ? sp.date! : today();
   const [board, vans, drivers] = await Promise.all([
     api<Board>(`/routes?date=${date}`),
     api<Van[]>("/vehicles"),
     api<Driver[]>("/drivers"),
   ]);
+  const [customers, products, editing] = await Promise.all([
+    addStop ? api<Page<CustomerRow>>("/customers?pageSize=100").then((p) => p.items) : null,
+    addStop || editStop ? api<Product[]>("/products") : null,
+    editStop ? api<OrderDetail>(`/orders/${editStop}`).catch(() => null) : null,
+  ]);
+  const done = DONE.find((x) => x === sp.done);
+  const formError = addStop || editStop ? sp.error : undefined;
   const unassigned = board.unassigned;
   const openRoutes = board.routes.filter((r) => r.status !== "completed");
   const q = (extra: string) => `/dispatch?date=${date}${extra}`;
@@ -46,7 +62,8 @@ export default async function DispatchPage({ searchParams }: { searchParams: Pro
         <button className="btn">{t.dispatch.show}</button>
         <p className="ms-auto self-center text-sm text-mute">{t.dispatch.driverApp}</p>
       </form>
-      <ErrorNote message={sp.error} />
+      {!formError && <ErrorNote message={sp.error} />}
+      {done && <p role="status" className="rounded-3xl bg-ok-soft px-5 py-3 text-sm font-semibold text-ok">{t.dispatch[done]}</p>}
       {sp.optimised && (() => {
         const [code, before, after, missing] = sp.optimised.split("|");
         return (
@@ -141,12 +158,16 @@ export default async function DispatchPage({ searchParams }: { searchParams: Pro
                     {r.status !== "completed" && r.stops.length > 1 && (
                       <form action={optimiseAction}><input type="hidden" name="date" value={date} /><input type="hidden" name="routeId" value={r.id} /><input type="hidden" name="code" value={r.code} /><button className="btn min-h-10 px-4">{t.dispatch.optimise}</button></form>
                     )}
+                    {r.status !== "completed" && (
+                      <Link href={addStop === r.id ? q("") : q(`&addStop=${r.id}`)} className="btn min-h-10 px-4"><Icon name="plus" className="size-4" />{t.dispatch.addStop}</Link>
+                    )}
                     <Link href={`/dispatch/${r.id}`} className="btn min-h-10 px-4">{t.dispatch.vanStock}</Link>
                   </span>
                 </div>
                 <ol className="grid gap-2">
                   {r.stops.map((s, i) => (
-                    <li key={s.id} className="flex min-h-12 items-center gap-3 rounded-2xl bg-surface px-3 py-2">
+                    <li key={s.id} className="grid gap-2">
+                    <div className="flex min-h-12 items-center gap-3 rounded-2xl bg-surface px-3 py-2">
                       <span className="grid size-8 flex-none place-items-center rounded-full bg-brand-soft text-sm font-semibold text-brand-deep">{s.sequence}</span>
                       <span className="min-w-0 flex-1">
                         <b className="block truncate">{pick(lang, s.customer, s.customerAr)}</b>
@@ -155,6 +176,11 @@ export default async function DispatchPage({ searchParams }: { searchParams: Pro
                       <StatusTag status={s.status} label={t.statuses[s.status]} />
                       {r.status !== "completed" && s.status !== "delivered" && (
                         <span className="flex gap-1">
+                          {isOpen(s.status) && (
+                            <Link href={editStop === s.orderId ? q("") : q(`&editStop=${s.orderId}`)} className="grid size-9 place-items-center rounded-full bg-chip" aria-label={`${t.dispatch.editStop} ${s.orderNumber}`}>
+                              <Icon name="pencil" className="size-4" />
+                            </Link>
+                          )}
                           {(["up", "down"] as const).map((dir) => (
                             <form key={dir} action={moveAction}>
                               <input type="hidden" name="date" value={date} /><input type="hidden" name="routeId" value={r.id} />
@@ -168,9 +194,16 @@ export default async function DispatchPage({ searchParams }: { searchParams: Pro
                           </form>
                         </span>
                       )}
+                    </div>
+                    {editStop === s.orderId && editing && products && isOpen(s.status) && r.status !== "completed" && (
+                      <EditStopForm d={dict} date={date} routeId={r.id} order={editing} sequence={s.sequence} stopCount={r.stops.length} products={products} error={formError} closeHref={q("")} />
+                    )}
                     </li>
                   ))}
                 </ol>
+                {addStop === r.id && customers && products && r.status !== "completed" && (
+                  <AddStopForm d={dict} date={date} routeId={r.id} onTheRoad={r.status === "in_progress"} stopCount={r.stops.length} customers={customers} products={products.filter((p) => p.active)} error={formError} closeHref={q("")} />
+                )}
               </section>
             );
           })}
