@@ -1,0 +1,66 @@
+/*
+ * Water OS look, shared by the admin, driver and customer apps: clean white
+ * and water blue. Each app imports this after "tailwindcss" and sets its own
+ * --font-sans.
+ */
+@source "./";
+
+@theme {
+  --color-page: #f4f8fc;
+  --color-surface: #ffffff;
+  --color-tint: #eaf3fb;
+  --color-chip: #f0f4f8;
+  --color-rule: #e2eaf2;
+  --color-ink: #1b2430;
+  --color-mute: #7b8794;
+  --color-brand: #3b8fd6;
+  --color-brand-deep: #2470b5;
+  --color-brand-soft: #dcecfa;
+  --color-ok: #16996f;
+  --color-ok-soft: #ddf3ea;
+  --color-ok-ink: #0d6b4c;
+  --color-warn: #b7791f;
+  --color-warn-soft: #fdf0d9;
+  --color-bad: #e5533a;
+  --color-bad-soft: #fde6e0;
+  --color-bad-ink: #b8361f;
+  /* Charts: hairline grid and axis, and the "not delivered" series (status critical). */
+  --color-grid: #e8eef4;
+  --color-axis: #c5d1dc;
+  --color-critical: #dc3c3d;
+}
+
+:root { color-scheme: light; }
+body { background: var(--color-page); color: var(--color-ink); -webkit-tap-highlight-color: transparent; }
+:focus-visible { outline: 3px solid var(--color-brand); outline-offset: 2px; }
+
+@utility btn {
+  @apply inline-flex min-h-12 items-center justify-center gap-2 rounded-full border border-rule bg-surface px-5 text-sm font-medium disabled:opacity-50;
+}
+@utility btn-primary {
+  @apply inline-flex min-h-12 items-center justify-center gap-2 rounded-full bg-brand px-6 font-medium text-white shadow-[0_8px_20px_#3b8fd640] disabled:opacity-50;
+}
+@utility btn-outline {
+  @apply inline-flex min-h-12 items-center justify-center gap-2 rounded-full border-2 border-brand bg-surface px-6 font-medium text-brand disabled:opacity-50;
+}
+@utility field {
+  @apply min-h-12 w-full rounded-2xl border border-rule bg-surface px-4 text-base outline-none focus-visible:border-brand focus-visible:ring-2 focus-visible:ring-brand-soft;
+}
+@utility label {
+  @apply mb-1 block text-xs font-medium text-mute;
+}
+@utility card {
+  @apply rounded-3xl border border-rule bg-surface p-4;
+}
+@utility chip {
+  @apply inline-flex min-h-10 flex-none items-center justify-center rounded-full border border-rule bg-surface px-4 text-sm aria-pressed:border-brand aria-pressed:bg-brand-soft aria-pressed:font-medium aria-pressed:text-brand-deep;
+}
+@utility tag {
+  @apply inline-block rounded-full bg-chip px-3 py-0.5 text-xs font-medium whitespace-nowrap;
+}
+
+/* Grid children may shrink below their content width, so side-scrolling rows
+   scroll inside the page instead of widening it. */
+@layer base {
+  .grid > * { min-width: 0; }
+}

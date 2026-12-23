@@ -1,0 +1,16 @@
+@import "tailwindcss";
+@import "@water-os/ui/theme.css";
+
+/* Admin uses the shared Water OS look (white and water blue), plus table helpers. */
+@theme {
+  --font-sans: var(--font-poppins), var(--font-plex-arabic), system-ui, sans-serif;
+}
+
+html[dir="rtl"] body { font-family: var(--font-plex-arabic), var(--font-poppins), system-ui, sans-serif; }
+
+@utility th {
+  @apply border-b border-rule px-3 py-2 text-start text-xs font-medium whitespace-nowrap text-mute;
+}
+@utility td {
+  @apply border-b border-rule px-3 py-3 text-start;
+}
