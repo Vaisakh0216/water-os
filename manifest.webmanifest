@@ -1,0 +1,9 @@
+{
+  "name": "Water OS",
+  "short_name": "Water",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#3b8fd6",
+  "theme_color": "#3b8fd6",
+  "icons": [{ "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml" }]
+}
