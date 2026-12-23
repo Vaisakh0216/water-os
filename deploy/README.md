@@ -99,3 +99,21 @@ Migrations run by themselves before the API starts.
 
   Copy backups off the server. Hostinger VPS snapshots are a good second safety net.
 - Uploaded photos live in the Docker volume `water-os_uploads`.
+
+## Hostinger Web or Cloud hosting (no VPS) with Neon
+
+For a demo you can skip the VPS: the database runs on [Neon](https://neon.tech) and the apps run as Hostinger "Web apps".
+
+1. **Build the packages.** Run `DOMAIN=wateros.example.com node deploy/hostinger/build.mjs --push` from the repo root. It builds all apps and pushes four branches: `hostinger/api`, `hostinger/admin`, `hostinger/driver` and `hostinger/app`.
+2. **Create the database.** In Neon, create a project. Copy its connection string, which is the owner's login.
+3. **API.** In hPanel, go to **Websites → Add website → Web app** and use the subdomain `api.<domain>`. Deploy from GitHub using the branch `hostinger/api` (entry file `dist/main.js`, Node 22). Then set these environment variables:
+   - `DATABASE_ADMIN_URL`: the Neon connection string.
+   - `APP_DB_PASSWORD` and `JWT_SECRET`: long random values.
+   - `MIGRATE_ON_START=on`, `SEED_DEMO=on`, `DEMO_SHOW_SIGNIN_CODES=on` and `NODE_ENV=production`.
+   - `CORS_ORIGINS`: the admin, driver and app addresses.
+
+   If the API can't reach the database (some shared hosts block port 5432), add `DB_DRIVER=neon-ws`. That connects over port 443 instead.
+4. **Admin.** Create a Web app on `admin.<domain>` from the branch `hostinger/admin`. Hostinger builds it as Next.js. Set `API_URL=https://api.<domain>` and `NODE_ENV=production`.
+5. **Driver and customer apps.** Create Web apps on `driver.<domain>` and `app.<domain>` from the branches `hostinger/driver` and `hostinger/app`. They are plain static files.
+
+Uploaded photos are kept in the API's folder on this setup, so a redeploy can remove them. Use a VPS, or object storage later, for anything beyond a demo.
