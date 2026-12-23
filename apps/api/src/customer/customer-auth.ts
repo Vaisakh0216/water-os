@@ -42,9 +42,9 @@ export class CustomerAuthService {
     return rows[0];
   }
 
-  /** The demo shortcut: only with the logging sender and outside production. */
+  /** The demo shortcut: only with the logging sender, outside production or on a live demo that turns it on. */
   private get echoCodes() {
-    return this.messages.providerName === "dev" && this.config.NODE_ENV !== "production";
+    return this.messages.providerName === "dev" && (this.config.NODE_ENV !== "production" || this.config.DEMO_SHOW_SIGNIN_CODES === "on");
   }
 
   /**

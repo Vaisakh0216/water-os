@@ -1,0 +1,31 @@
+# Caddy gets and renews HTTPS certificates by itself once DNS points here.
+{
+	email {$ACME_EMAIL}
+}
+
+admin.{$DOMAIN} {
+	encode zstd gzip
+	reverse_proxy admin:3000
+}
+
+api.{$DOMAIN} {
+	encode zstd gzip
+	request_body {
+		max_size 8MB
+	}
+	reverse_proxy api:4000
+}
+
+driver.{$DOMAIN} {
+	encode zstd gzip
+	root * /srv/driver
+	try_files {path} /index.html
+	file_server
+}
+
+app.{$DOMAIN} {
+	encode zstd gzip
+	root * /srv/app
+	try_files {path} /index.html
+	file_server
+}

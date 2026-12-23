@@ -14,6 +14,11 @@ const envSchema = z.object({
    */
   MESSAGE_PROVIDER: z.enum(["dev"]).default("dev"),
   NODE_ENV: z.string().default("development"),
+  /**
+   * Live demo only: with the "dev" sender, show the customer-app sign-in code on
+   * screen even in production, because no WhatsApp message is really sent yet.
+   */
+  DEMO_SHOW_SIGNIN_CODES: z.enum(["on", "off"]).default("off"),
   /** Creates orders from repeat-delivery plans every hour. Off in tests. */
   RECURRING_SCHEDULER: z.enum(["on", "off"]).default("on"),
   /** Folder for uploaded files such as delivery photos (local-disk storage). */

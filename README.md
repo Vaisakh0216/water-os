@@ -63,6 +63,10 @@ Customer app: open http://localhost:5174 and sign in with a seeded customer's ph
 
 Camera QR scanning uses the browser's barcode detector (Chrome on Android). Where it isn't available, the driver types the code printed under the QR.
 
+## Hosting it live
+
+To run everything on one server with Docker and HTTPS (for example a Hostinger VPS), see [deploy/README.md](deploy/README.md).
+
 ## Tests
 
 ```bash
