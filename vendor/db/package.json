@@ -1,0 +1,22 @@
+{
+  "name": "@water-os/db",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "dependencies": {
+    "@neondatabase/serverless": "1.2.2",
+    "@water-os/validation": "file:../validation",
+    "bcryptjs": "3.0.3",
+    "drizzle-orm": "0.45.4",
+    "pg": "8.23.1",
+    "ws": "8.23.4"
+  }
+}

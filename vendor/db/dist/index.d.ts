@@ -1,0 +1,10 @@
+import { type NodePgDatabase } from "drizzle-orm/node-postgres";
+import pg from "pg";
+import * as schema from "./schema.js";
+export * as schema from "./schema.js";
+export * from "./schema.js";
+export type Database = NodePgDatabase<typeof schema>;
+export declare function createPool(connectionString: string, max?: number): pg.Pool;
+export declare function createDb(pool: pg.Pool): Database;
+export { ensureAppRole, runMigrations } from "./migrate.js";
+export { seedDemo } from "./seed.js";
