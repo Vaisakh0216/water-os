@@ -112,7 +112,7 @@ For a demo you can skip the VPS: the database runs on [Neon](https://neon.tech) 
    - `MIGRATE_ON_START=on`, `SEED_DEMO=on`, `DEMO_SHOW_SIGNIN_CODES=on` and `NODE_ENV=production`.
    - `CORS_ORIGINS`: the admin, driver and app addresses.
    - `DB_DRIVER=neon-ws`: connects to Neon over port 443, because some shared hosts block port 5432.
-4. **Admin.** Create a Web app on `admin.<domain>` from the branch `hostinger/admin`. Hostinger builds it as Next.js. Set `API_URL=https://api.<domain>` and `NODE_ENV=production`.
+4. **Admin.** Create a Web app on `admin.<domain>` from the branch `hostinger/admin`. Hostinger builds it as Next.js (the package's build script uses webpack, because Turbopack can't start its workers on Hostinger's build machines). Set `API_URL=https://api.<domain>`. Don't set `NODE_ENV=production` for the build, or npm skips the build tools (Tailwind, TypeScript).
 5. **Driver and customer apps.** Create Web apps on `driver.<domain>` and `app.<domain>` from the branches `hostinger/driver` and `hostinger/app`. They are plain static files.
 
 Uploaded photos are kept in the API's folder on this setup, so a redeploy can remove them. Use a VPS, or object storage later, for anything beyond a demo.

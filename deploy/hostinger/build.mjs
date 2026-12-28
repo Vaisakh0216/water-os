@@ -95,7 +95,9 @@ run("pnpm", ["build"], { env: { ...process.env, VITE_API_URL: apiUrl, VITE_TENAN
   vendor(dir, "packages/ui", ["src"]);
   write(path.join(dir, "package.json"), {
     ...pkg, name: "water-os-admin", engines: { node: ">=22" },
-    scripts: { build: "next build", start: "next start" },
+    // Webpack, not Turbopack: Turbopack's workers talk over a loopback TCP port,
+    // which Hostinger's shared build machines refuse (ECONNREFUSED 127.0.0.1).
+    scripts: { build: "next build --webpack", start: "next start" },
     dependencies: { ...workspace(pkg.dependencies), "@water-os/ui": "file:vendor/ui", "@water-os/validation": "file:vendor/validation" },
   });
   write(path.join(dir, ".env.example"), `NODE_ENV=production\nAPI_URL=${apiUrl}\n`);
