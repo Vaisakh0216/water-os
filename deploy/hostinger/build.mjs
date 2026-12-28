@@ -51,7 +51,9 @@ mkdirSync(out, { recursive: true });
 // Build everything once, with the browser apps pointed at the live API.
 run("pnpm", ["build"], { env: { ...process.env, VITE_API_URL: apiUrl, VITE_TENANT: process.env.CUSTOMER_APP_TENANT ?? "saraab" } });
 
-// API: prebuilt, so Hostinger only installs and starts dist/main.js.
+// API: prebuilt, so Hostinger only installs and starts it. Hostinger's Node
+// runner loads the entry file with require(), which cannot load an ES module
+// that uses top-level await (dist/main.js does), so server.cjs imports it.
 {
   const dir = path.join(out, "api");
   const pkg = readJson("apps/api/package.json");
@@ -60,16 +62,24 @@ run("pnpm", ["build"], { env: { ...process.env, VITE_API_URL: apiUrl, VITE_TENAN
   vendor(dir, "packages/db", ["dist", "migrations"]);
   write(path.join(dir, "package.json"), {
     name: "water-os-api", version: pkg.version, private: true, type: "module",
-    main: "dist/main.js", engines: { node: ">=22" },
-    scripts: { start: "node dist/main.js" },
+    main: "server.cjs", engines: { node: ">=22" },
+    scripts: { start: "node server.cjs" },
     dependencies: { ...workspace(pkg.dependencies), "@water-os/db": "file:vendor/db", "@water-os/validation": "file:vendor/validation" },
   });
+  write(path.join(dir, "server.cjs"), [
+    "// Entry file for Hostinger: its runner require()s this, and it loads the ES module app.",
+    'import("./dist/main.js").catch((err) => {',
+    "  console.error(err);",
+    "  process.exit(1);",
+    "});",
+    "",
+  ].join("\n"));
   write(path.join(dir, ".env.example"), [
     "NODE_ENV=production",
     "DATABASE_ADMIN_URL=", "APP_DB_PASSWORD=", "JWT_SECRET=",
-    "MIGRATE_ON_START=on", "SEED_DEMO=on", "DEMO_SHOW_SIGNIN_CODES=on", "DB_DRIVER=pg",
+    "MIGRATE_ON_START=on", "SEED_DEMO=on", "DEMO_SHOW_SIGNIN_CODES=on", "DB_DRIVER=neon-ws",
     `CORS_ORIGINS=https://admin.${domain},https://driver.${domain},https://app.${domain}`,
-    "STORAGE_DIR=", "",
+    "",
   ].join("\n"));
   lockfile(dir);
 }

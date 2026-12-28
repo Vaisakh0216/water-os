@@ -106,13 +106,12 @@ For a demo you can skip the VPS: the database runs on [Neon](https://neon.tech) 
 
 1. **Build the packages.** Run `DOMAIN=wateros.example.com node deploy/hostinger/build.mjs --push` from the repo root. It builds all apps and pushes four branches: `hostinger/api`, `hostinger/admin`, `hostinger/driver` and `hostinger/app`.
 2. **Create the database.** In Neon, create a project. Copy its connection string, which is the owner's login.
-3. **API.** In hPanel, go to **Websites → Add website → Web app** and use the subdomain `api.<domain>`. Deploy from GitHub using the branch `hostinger/api` (entry file `dist/main.js`, Node 22). Then set these environment variables:
+3. **API.** In hPanel, go to **Websites → Add website → Web app** and use the subdomain `api.<domain>`. Deploy from GitHub using the branch `hostinger/api`, or upload `deploy/hostinger/out/api` as a zip. Pick the Express preset (it has no build step), Node 22 and entry file `server.cjs`. Hostinger's runner loads the entry with `require()`, so `dist/main.js` itself would fail with `ERR_REQUIRE_ASYNC_MODULE`. Then set these environment variables:
    - `DATABASE_ADMIN_URL`: the Neon connection string.
    - `APP_DB_PASSWORD` and `JWT_SECRET`: long random values.
    - `MIGRATE_ON_START=on`, `SEED_DEMO=on`, `DEMO_SHOW_SIGNIN_CODES=on` and `NODE_ENV=production`.
    - `CORS_ORIGINS`: the admin, driver and app addresses.
-
-   If the API can't reach the database (some shared hosts block port 5432), add `DB_DRIVER=neon-ws`. That connects over port 443 instead.
+   - `DB_DRIVER=neon-ws`: connects to Neon over port 443, because some shared hosts block port 5432.
 4. **Admin.** Create a Web app on `admin.<domain>` from the branch `hostinger/admin`. Hostinger builds it as Next.js. Set `API_URL=https://api.<domain>` and `NODE_ENV=production`.
 5. **Driver and customer apps.** Create Web apps on `driver.<domain>` and `app.<domain>` from the branches `hostinger/driver` and `hostinger/app`. They are plain static files.
 
