@@ -1,3 +1,4 @@
+import { pathToFileURL } from "node:url";
 import bcrypt from "bcryptjs";
 import { sql } from "drizzle-orm";
 import { createDb, createPool, type Database } from "./index.js";
@@ -11,8 +12,6 @@ import * as s from "./schema.js";
  *   tenant: nahr     email: owner@nahr.test     password: WaterOS-demo-2026
  */
 
-const url = process.env.DATABASE_ADMIN_URL;
-if (!url) throw new Error("DATABASE_ADMIN_URL is not set");
 const DEMO_PASSWORD = "WaterOS-demo-2026";
 
 type Tx = Parameters<Parameters<Database["transaction"]>[0]>[0];
@@ -190,15 +189,27 @@ async function seedCatalog(db: Database, slug: string) {
   });
 }
 
-const pool = createPool(url, 1);
-const db = createDb(pool);
-await seedTenant(db, "saraab", "Saraab Water Co.", "شركة سراب للمياه", "large");
-await seedTenant(db, "nahr", "Nahr Springs", "ينابيع نهر", "small");
-await seedDispatch(db, "saraab");
-await seedDispatch(db, "nahr");
-await seedLocations(db, "saraab");
-await seedLocations(db, "nahr");
-await seedCatalog(db, "saraab");
-await seedCatalog(db, "nahr");
-await pool.end();
-console.log(`Done. Log in with owner@saraab.test / ${DEMO_PASSWORD}`);
+/** Seeds the demo tenants. Connects as the table owner (admin URL). */
+export async function seedDemo(url: string) {
+  const pool = createPool(url, 1);
+  const db = createDb(pool);
+  try {
+    await seedTenant(db, "saraab", "Saraab Water Co.", "شركة سراب للمياه", "large");
+    await seedTenant(db, "nahr", "Nahr Springs", "ينابيع نهر", "small");
+    await seedDispatch(db, "saraab");
+    await seedDispatch(db, "nahr");
+    await seedLocations(db, "saraab");
+    await seedLocations(db, "nahr");
+    await seedCatalog(db, "saraab");
+    await seedCatalog(db, "nahr");
+  } finally {
+    await pool.end();
+  }
+  console.log(`Done. Log in with owner@saraab.test / ${DEMO_PASSWORD}`);
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  const url = process.env.DATABASE_ADMIN_URL;
+  if (!url) throw new Error("DATABASE_ADMIN_URL is not set");
+  await seedDemo(url);
+}
